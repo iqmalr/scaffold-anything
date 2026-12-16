@@ -21,7 +21,7 @@ cargo test --locked -- --ignored
 
 port=${CHECK_PORT:-3917}
 log=$(mktemp)
-PORT=$port ./target/debug/"$(sed -n 's/^name = "\(.*\)"/\1/p' Cargo.toml | head -1)" >"$log" 2>&1 &
+PORT=$port "${CARGO_TARGET_DIR:-target}"/debug/"$(sed -n 's/^name = "\(.*\)"/\1/p' Cargo.toml | head -1)" >"$log" 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null || true; rm -f "$log"' EXIT
 
