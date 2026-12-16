@@ -1,0 +1,141 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+use serde::{Deserialize, Serialize};
+
+use crate::TEMPLATES;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    Supported,
+    Planned,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ValueInfo {
+    pub status: Status,
+    #[serde(default)]
+    pub default: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum Values {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Values {
+    pub(crate) fn as_set(&self) -> BTreeSet<&str> {
+        match self {
+            Values::One(v) => BTreeSet::from([v.as_str()]),
+            Values::Many(v) => v.iter().map(String::as_str).collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Combination {
+    pub id: String,
+    pub template: String,
+    pub values: BTreeMap<String, Values>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Registry {
+    pub schema_version: String,
+    pub dimensions: BTreeMap<String, BTreeMap<String, ValueInfo>>,
+    pub combinations: Vec<Combination>,
+}
+
+impl Registry {
+    pub fn defaults(&self, field: &str) -> Vec<String> {
+        self.dimensions
+            .get(field)
+            .map(|d| {
+                d.iter()
+                    .filter(|(_, v)| v.default)
+                    .map(|(k, _)| k.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn values_with(&self, field: &str, status: Status) -> Vec<String> {
+        self.dimensions
+            .get(field)
+            .map(|d| {
+                d.iter()
+                    .filter(|(_, v)| v.status == status)
+                    .map(|(k, _)| k.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+pub(crate) fn registry() -> &'static Registry {
+    static REGISTRY: OnceLock<Registry> = OnceLock::new();
+    REGISTRY.get_or_init(|| {
+        let file = TEMPLATES
+            .get_file("registry.yaml")
+            .expect("registry.yaml is embedded");
+        let text = file.contents_utf8().expect("registry.yaml is UTF-8");
+        let registry: Registry = serde_norway::from_str(text).expect("registry.yaml is valid");
+        assert_eq!(
+            registry.schema_version, "1",
+            "registry.yaml has an unsupported schema_version"
+        );
+        registry
+    })
+}
+
+pub fn supported() -> Vec<Combination> {
+    registry().combinations.clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn registry_is_consistent() {
+        let reg = registry();
+        assert_eq!(reg.schema_version, "1");
+        for (field, values) in &reg.dimensions {
+            let defaults = values.values().filter(|v| v.default).count();
+            assert!(defaults <= 1, "{field} has more than one default");
+        }
+        for combo in &reg.combinations {
+            assert!(
+                TEMPLATES
+                    .get_file(format!("{}/template.yaml", combo.template))
+                    .is_some(),
+                "{}: template {} has no manifest",
+                combo.id,
+                combo.template
+            );
+            for (field, values) in &combo.values {
+                let known = reg
+                    .dimensions
+                    .get(field)
+                    .unwrap_or_else(|| panic!("{}: unknown field {field}", combo.id));
+                for v in values.as_set() {
+                    let info = known
+                        .get(v)
+                        .unwrap_or_else(|| panic!("{}: unknown value {field}={v}", combo.id));
+                    assert_eq!(
+                        info.status,
+                        Status::Supported,
+                        "{}: {field}={v} is not supported",
+                        combo.id
+                    );
+                }
+            }
+        }
+    }
+}
