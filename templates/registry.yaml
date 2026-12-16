@@ -1,0 +1,44 @@
+schema_version: "1"
+
+# Every known value and whether it works today.
+# status: supported = can be generated, planned = on the roadmap, rejected with a clear message.
+# default: true = used when the user gives no value. At most one default per dimension.
+dimensions:
+  project_type:
+    api: { status: supported, default: true }
+  architecture:
+    clean: { status: supported, default: true }
+  system_style:
+    single-service: { status: supported, default: true }
+  communication:
+    rest: { status: supported, default: true }
+  stack.language:
+    rust: { status: supported, default: true }
+    go: { status: planned }
+  stack.language_version:
+    latest: { status: supported, default: true }
+  stack.framework:
+    axum: { status: supported, default: true }
+    gin: { status: planned }
+  stack.database:
+    postgres: { status: supported, default: true }
+  stack.data_access:
+    sqlx: { status: supported, default: true }
+  delivery:
+    docker: { status: planned }
+    compose: { status: planned }
+
+# The only configurations that may be generated.
+combinations:
+  - id: rust-axum-postgres-sqlx-clean
+    template: rust/axum
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      delivery: []

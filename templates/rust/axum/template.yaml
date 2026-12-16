@@ -1,0 +1,32 @@
+id: rust/axum
+version: 0.1.0
+schema_version: "1"
+language_min_version: "1.94"   # lowest toolchain CI proves; also written to Cargo.toml as rust-version
+files:
+  - path: .env.example
+  - path: .gitattributes
+  - path: .gitignore
+  - path: Cargo.lock
+  - path: Cargo.toml
+  - path: README.md
+  - path: migrations/0001_create_items.sql
+  - path: rust-toolchain.toml
+    when: language_version != "latest"
+  - path: src/application/item_service.rs
+  - path: src/application/mod.rs
+  - path: src/config.rs
+  - path: src/delivery/error.rs
+  - path: src/delivery/health.rs
+  - path: src/delivery/item_handlers.rs
+  - path: src/delivery/mod.rs
+  - path: src/delivery/router.rs
+  - path: src/domain/error.rs
+  - path: src/domain/item.rs
+  - path: src/domain/mod.rs
+  - path: src/domain/repository.rs
+  - path: src/infrastructure/mod.rs
+  - path: src/infrastructure/postgres_item_repository.rs
+  - path: src/lib.rs
+  - path: src/main.rs
+  - path: tests/architecture.rs
+  - path: tests/items_api.rs
