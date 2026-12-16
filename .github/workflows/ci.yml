@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly run catches breakage from outside the repo: yanked crates, new toolchain lints.
+    - cron: "0 3 * * 1"
+
+jobs:
+  workspace:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      # The core must stay free of disk, network and clock access so the web build keeps working.
+      - run: cargo check -p sany-core --target wasm32-unknown-unknown
+
+  generated-project:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      # Until the CLI exists (M2) the render example stands in for `sany create`.
+      - name: Render the latest and the pinned-minimum projects
+        run: |
+          mkdir -p "$RUNNER_TEMP/cfg"
+          printf 'project_name: ci-sample\n' > "$RUNNER_TEMP/cfg/sample.yaml"
+          printf 'project_name: ci-floor\nstack:\n  language_version: "1.94"\n' > "$RUNNER_TEMP/cfg/floor.yaml"
+          cargo run -q -p sany-core --example render -- "$RUNNER_TEMP/cfg/sample.yaml" "$RUNNER_TEMP/ci-sample"
+          cargo run -q -p sany-core --example render -- "$RUNNER_TEMP/cfg/floor.yaml" "$RUNNER_TEMP/ci-floor"
+          cargo run -q -p sany-core --example render -- "$RUNNER_TEMP/cfg/sample.yaml" "$RUNNER_TEMP/ci-sample-again"
+      - name: Same config gives identical files
+        run: diff -r "$RUNNER_TEMP/ci-sample" "$RUNNER_TEMP/ci-sample-again"
+      - name: Verify the latest project
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-sample"
+      - name: Verify the project pinned to the minimum toolchain
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-floor"
