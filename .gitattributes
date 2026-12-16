@@ -1,0 +1,2 @@
+# Templates must render the same on every platform.
+templates/** text eol=lf
