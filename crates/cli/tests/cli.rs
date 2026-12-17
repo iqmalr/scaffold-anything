@@ -9,7 +9,7 @@ fn list_prints_one_line_per_combination_with_its_id() {
     let (code, stdout, _) = sany(&["list"]);
     assert_eq!(code, 0);
     assert_eq!(stdout.lines().count(), sany_core::supported().len());
-    assert!(stdout.starts_with("rust-axum-postgres-sqlx-clean\t"));
+    assert!(stdout.starts_with("rust-axum-postgres-sqlx-clean-minimal\t"));
 }
 
 #[test]

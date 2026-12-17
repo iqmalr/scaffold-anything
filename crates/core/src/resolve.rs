@@ -110,6 +110,7 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
     let framework = scalar("stack.framework", &mut issues);
     let database = scalar("stack.database", &mut issues);
     let data_access = scalar("stack.data_access", &mut issues);
+    let example = scalar("example", &mut issues);
 
     let list = |field: &str, issues: &mut Vec<Issue>| -> Vec<String> {
         let mut values = raw.get(field).unwrap_or_else(|| reg.defaults(field));
@@ -161,6 +162,7 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
         architecture,
         system_style,
         communication,
+        example,
         stack: Stack {
             language,
             language_version,
@@ -267,6 +269,7 @@ fn find_combination<'a>(
             "stack.framework" => BTreeSet::from([config.stack.framework.as_str()]),
             "stack.database" => BTreeSet::from([config.stack.database.as_str()]),
             "stack.data_access" => BTreeSet::from([config.stack.data_access.as_str()]),
+            "example" => BTreeSet::from([config.example.as_str()]),
             "communication" => config.communication.iter().map(String::as_str).collect(),
             "delivery" => config.delivery.iter().map(String::as_str).collect(),
             _ => BTreeSet::new(),
@@ -393,7 +396,7 @@ mod tests {
     #[test]
     fn only_a_name_resolves_to_the_full_combination() {
         let c = resolve(raw("project_name: payment-service")).unwrap();
-        assert_eq!(c.combination, "rust-axum-postgres-sqlx-clean");
+        assert_eq!(c.combination, "rust-axum-postgres-sqlx-clean-minimal");
         assert_eq!(c.template, "rust/axum");
         assert_eq!(c.crate_name(), "payment_service");
         assert_eq!(c.stack.database_name, "payment_service");
@@ -405,7 +408,7 @@ mod tests {
     #[test]
     fn choosing_go_fills_in_the_go_defaults() {
         let c = resolve(raw("project_name: a\nstack:\n  language: go")).unwrap();
-        assert_eq!(c.combination, "go-gin-postgres-pgx-clean");
+        assert_eq!(c.combination, "go-gin-postgres-pgx-clean-minimal");
         assert_eq!(c.template, "go/gin");
         assert_eq!(c.stack.framework, "gin");
         assert_eq!(c.stack.data_access, "pgx");
@@ -441,6 +444,31 @@ mod tests {
         let unknown = resolve(raw("project_name: a\nstack:\n  language: rus")).unwrap_err();
         assert_eq!(unknown[0].code, Code::UnknownValue);
         assert_eq!(unknown[0].allowed, ["go", "rust"]);
+    }
+
+    #[test]
+    fn example_defaults_to_minimal_and_accepts_crud() {
+        let default = resolve(raw("project_name: a")).unwrap();
+        assert_eq!(default.example, "minimal");
+        assert_eq!(default.combination, "rust-axum-postgres-sqlx-clean-minimal");
+        for (language, id) in [
+            ("rust", "rust-axum-postgres-sqlx-clean-crud"),
+            ("go", "go-gin-postgres-pgx-clean-crud"),
+        ] {
+            let c = resolve(raw(&format!(
+                "project_name: a\nexample: crud\nstack:\n  language: {language}"
+            )))
+            .unwrap();
+            assert_eq!((c.example.as_str(), c.combination.as_str()), ("crud", id));
+        }
+    }
+
+    #[test]
+    fn unknown_example_lists_the_allowed_values() {
+        let found = resolve(raw("project_name: a\nexample: nope")).unwrap_err();
+        assert_eq!(found[0].field, "example");
+        assert_eq!(found[0].code, Code::UnknownValue);
+        assert_eq!(found[0].allowed, ["crud", "minimal"]);
     }
 
     #[test]

@@ -26,13 +26,16 @@ dimensions:
   stack.data_access:
     sqlx: { status: supported, default: true }
     pgx: { status: supported }
+  example:
+    minimal: { status: supported, default: true }
+    crud: { status: supported }
   delivery:
     docker: { status: planned }
     compose: { status: planned }
 
 # The only configurations that may be generated.
 combinations:
-  - id: rust-axum-postgres-sqlx-clean
+  - id: rust-axum-postgres-sqlx-clean-minimal
     template: rust/axum
     values:
       project_type: api
@@ -43,8 +46,22 @@ combinations:
       stack.framework: axum
       stack.database: postgres
       stack.data_access: sqlx
+      example: minimal
       delivery: []
-  - id: go-gin-postgres-pgx-clean
+  - id: rust-axum-postgres-sqlx-clean-crud
+    template: rust/axum
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      example: crud
+      delivery: []
+  - id: go-gin-postgres-pgx-clean-minimal
     template: go/gin
     values:
       project_type: api
@@ -55,4 +72,18 @@ combinations:
       stack.framework: gin
       stack.database: postgres
       stack.data_access: pgx
+      example: minimal
+      delivery: []
+  - id: go-gin-postgres-pgx-clean-crud
+    template: go/gin
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      example: crud
       delivery: []

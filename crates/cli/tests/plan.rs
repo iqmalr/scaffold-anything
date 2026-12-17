@@ -58,10 +58,20 @@ fn list_names_both_templates_with_every_field() {
         .collect();
     assert_eq!(
         ids,
-        ["rust-axum-postgres-sqlx-clean", "go-gin-postgres-pgx-clean"]
+        [
+            "rust-axum-postgres-sqlx-clean-minimal",
+            "rust-axum-postgres-sqlx-clean-crud",
+            "go-gin-postgres-pgx-clean-minimal",
+            "go-gin-postgres-pgx-clean-crud"
+        ]
     );
-    for field in ["stack.framework=", "stack.data_access=", "delivery="] {
-        assert_eq!(stdout.matches(field).count(), 2, "{field}");
+    for field in [
+        "stack.framework=",
+        "stack.data_access=",
+        "example=",
+        "delivery=",
+    ] {
+        assert_eq!(stdout.matches(field).count(), 4, "{field}");
     }
 }
 
@@ -123,7 +133,7 @@ fn rejected_inputs_exit_2_with_their_message() {
                 "--framework",
                 "axum",
             ],
-            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean, go-gin-postgres-pgx-clean)",
+            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud)",
         ),
         (
             &[

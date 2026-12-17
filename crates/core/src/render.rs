@@ -69,6 +69,7 @@ pub(crate) fn render(dir: &Dir, config: &Config) -> Result<Vec<File>, Error> {
         project_name => &config.project_name,
         crate_name => config.crate_name(),
         database_name => &config.stack.database_name,
+        example => &config.example,
         language_version => &config.stack.language_version,
         language_min_version => &manifest.language_min_version,
     };
