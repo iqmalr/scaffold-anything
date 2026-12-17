@@ -1,0 +1,48 @@
+package domain
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func newItem(name string, description *string) NewItem {
+	return NewItem{Name: name, Description: description}
+}
+
+func TestValidatedTrimsName(t *testing.T) {
+	got, err := newItem("  pen ", nil).Validated()
+	if err != nil || got.Name != "pen" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestValidatedRejectsBlankName(t *testing.T) {
+	_, err := newItem("   ", nil).Validated()
+	var validation *ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("want ValidationError, got %v", err)
+	}
+}
+
+func TestValidatedChecksNameLength(t *testing.T) {
+	if _, err := newItem(strings.Repeat("a", NameMax+1), nil).Validated(); err == nil {
+		t.Fatal("a name over the limit must be rejected")
+	}
+	if _, err := newItem(strings.Repeat("a", NameMax), nil).Validated(); err != nil {
+		t.Fatalf("a name at the limit must pass: %v", err)
+	}
+}
+
+func TestValidatedCountsCharactersNotBytes(t *testing.T) {
+	if _, err := newItem(strings.Repeat("é", NameMax), nil).Validated(); err != nil {
+		t.Fatalf("multi-byte characters must count once: %v", err)
+	}
+}
+
+func TestValidatedRejectsLongDescription(t *testing.T) {
+	long := strings.Repeat("d", DescriptionMax+1)
+	if _, err := newItem("pen", &long).Validated(); err == nil {
+		t.Fatal("a description over the limit must be rejected")
+	}
+}

@@ -1,0 +1,58 @@
+package application
+
+import (
+	"context"
+
+	"{{ project_name }}/internal/domain"
+)
+
+const (
+	DefaultLimit int64 = 20
+	MaxLimit     int64 = 100
+)
+
+type ItemService struct {
+	repository domain.ItemRepository
+}
+
+func NewItemService(repository domain.ItemRepository) *ItemService {
+	return &ItemService{repository: repository}
+}
+
+func (s *ItemService) Create(ctx context.Context, item domain.NewItem) (domain.Item, error) {
+	valid, err := item.Validated()
+	if err != nil {
+		return domain.Item{}, err
+	}
+	return s.repository.Create(ctx, valid)
+}
+
+func (s *ItemService) List(ctx context.Context, limit, offset *int64) ([]domain.Item, error) {
+	l, o := DefaultLimit, int64(0)
+	if limit != nil {
+		l = *limit
+	}
+	if offset != nil {
+		o = *offset
+	}
+	if l < 1 || l > MaxLimit || o < 0 {
+		return nil, &domain.ValidationError{Message: "limit must be 1 to 100 and offset must not be negative"}
+	}
+	return s.repository.List(ctx, l, o)
+}
+
+func (s *ItemService) Get(ctx context.Context, id int64) (domain.Item, error) {
+	return s.repository.Get(ctx, id)
+}
+
+func (s *ItemService) Replace(ctx context.Context, id int64, item domain.NewItem) (domain.Item, error) {
+	valid, err := item.Validated()
+	if err != nil {
+		return domain.Item{}, err
+	}
+	return s.repository.Replace(ctx, id, valid)
+}
+
+func (s *ItemService) Delete(ctx context.Context, id int64) error {
+	return s.repository.Delete(ctx, id)
+}

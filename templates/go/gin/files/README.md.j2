@@ -1,0 +1,77 @@
+# {{ project_name }}
+
+A REST API built with Gin, pgx and PostgreSQL, organized in Clean Architecture.
+
+## Prerequisites
+
+- Go {{ language_min_version }} or newer
+- A reachable PostgreSQL server
+
+## Run
+
+```bash
+createdb {{ database_name }}                  # or create the database any way you like
+cp .env.example .env             # then edit DATABASE_URL if needed
+go run ./cmd/server
+```
+
+Migrations are applied at startup. The server listens on `127.0.0.1:3000` unless `HOST` or `PORT` say otherwise.
+
+## Configuration
+
+| Variable | Required | Default |
+|---|---|---|
+| `DATABASE_URL` | yes | none |
+| `HOST` | no | `127.0.0.1` |
+| `PORT` | no | `3000` |
+| `LOG_LEVEL` | no | `info` |
+
+## Test
+
+```bash
+go test ./...                                          # no database needed
+DATABASE_URL=postgres://... go test -tags integration ./...   # tests against PostgreSQL
+```
+
+The integration tests create and drop their own temporary databases, so the user in `DATABASE_URL` needs the right to create databases.
+
+## Endpoints
+
+| Method and path | Result |
+|---|---|
+| `GET /health` | `200`, the process is up |
+| `GET /ready` | `200` if the database answers, otherwise `503` |
+| `POST /api/v1/items` | `201` with the new item |
+| `GET /api/v1/items?limit=20&offset=0` | list, `limit` 1 to 100 |
+| `GET /api/v1/items/{id}` | the item, or `404` |
+| `PUT /api/v1/items/{id}` | replaces `name` and `description` |
+| `DELETE /api/v1/items/{id}` | `204`, or `404` |
+
+```bash
+curl -X POST localhost:3000/api/v1/items \
+  -H 'content-type: application/json' \
+  -d '{"name":"pen","description":"blue"}'
+```
+
+Errors always look like `{"error":{"code":"not_found","message":"item not found"}}`.
+
+## Layout
+
+| Layer | Holds | May depend on |
+|---|---|---|
+| `internal/domain` | entities, rules, the repository interfaces | the standard library only |
+| `internal/application` | use cases | `domain` |
+| `internal/infrastructure` | pgx repository, migration runner | `domain` |
+| `internal/delivery` | HTTP routes, handlers, error mapping | `application`, `domain` |
+| `cmd/server` | wires the layers together | everything |
+
+`tests/architecture_test.go` fails if a layer imports something it must not.
+
+## Add a new resource
+
+1. Add a migration in `migrations/`.
+2. Add the entity and a repository interface in `internal/domain`.
+3. Add a service in `internal/application`, tested with a fake repository.
+4. Implement the interface in `internal/infrastructure`.
+5. Add handlers and routes in `internal/delivery`.
+6. Wire it in `cmd/server/main.go`.

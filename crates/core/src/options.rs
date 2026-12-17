@@ -131,8 +131,9 @@ mod tests {
         assert_eq!(
             values(&o),
             [
-                ("go", Status::Planned, false),
-                ("rust", Status::Supported, true)
+                ("go", Status::Supported, false),
+                ("rust", Status::Supported, true),
+                ("typescript", Status::Planned, false)
             ]
         );
         assert!(!o.multi && !o.free_input);
@@ -158,10 +159,22 @@ mod tests {
             values(&o),
             [
                 ("latest", Status::Supported, true),
+                ("1.25", Status::Supported, false),
                 ("1.94", Status::Supported, false)
             ]
         );
         assert!(o.free_input);
+
+        let mut go = RawConfig::default();
+        go.set("stack.language", vec!["go".into()]).unwrap();
+        let o = options(&go, "stack.language_version").unwrap();
+        assert_eq!(
+            values(&o),
+            [
+                ("latest", Status::Supported, true),
+                ("1.25", Status::Supported, false)
+            ]
+        );
     }
 
     #[test]
@@ -192,12 +205,9 @@ mod tests {
 
         partial.set("stack.language", vec!["go".into()]).unwrap();
         let o = options(&partial, "stack.framework").unwrap();
-        assert!(!o.choices.iter().any(|c| c.value == "axum"));
-        assert!(
-            o.choices
-                .iter()
-                .any(|c| c.value == "gin" && c.status == Status::Planned)
-        );
+        assert_eq!(values(&o), [("gin", Status::Supported, true)]);
+        let o = options(&partial, "stack.data_access").unwrap();
+        assert_eq!(values(&o), [("pgx", Status::Supported, true)]);
     }
 
     #[test]

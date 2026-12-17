@@ -1,0 +1,134 @@
+package delivery_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/delivery"
+	"{{ project_name }}/internal/testsupport"
+)
+
+type readiness struct{ err error }
+
+func (r readiness) Check(context.Context) error { return r.err }
+
+func newApp(ready error) http.Handler {
+	return delivery.NewRouter(delivery.Dependencies{
+		Items:     application.NewItemService(&testsupport.MemoryRepository{}),
+		Readiness: readiness{err: ready},
+	})
+}
+
+func call(t *testing.T, app http.Handler, method, uri, body string) (int, map[string]any, []any) {
+	t.Helper()
+	request := httptest.NewRequest(method, uri, strings.NewReader(body))
+	if body != "" {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	recorder := httptest.NewRecorder()
+	app.ServeHTTP(recorder, request)
+	var object map[string]any
+	var array []any
+	raw := recorder.Body.Bytes()
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &object); err != nil {
+			if err := json.Unmarshal(raw, &array); err != nil {
+				t.Fatalf("response is not JSON: %s", raw)
+			}
+		}
+	}
+	return recorder.Code, object, array
+}
+
+func errorCode(body map[string]any) any {
+	detail, _ := body["error"].(map[string]any)
+	return detail["code"]
+}
+
+func TestHealthIsOk(t *testing.T) {
+	status, body, _ := call(t, newApp(nil), "GET", "/health", "")
+	if status != http.StatusOK || body["status"] != "ok" {
+		t.Fatalf("got %d %v", status, body)
+	}
+}
+
+func TestReadyFollowsReadiness(t *testing.T) {
+	if status, _, _ := call(t, newApp(nil), "GET", "/ready", ""); status != http.StatusOK {
+		t.Fatalf("ready: got %d", status)
+	}
+	status, body, _ := call(t, newApp(errors.New("down")), "GET", "/ready", "")
+	if status != http.StatusServiceUnavailable || errorCode(body) != "unavailable" {
+		t.Fatalf("not ready: got %d %v", status, body)
+	}
+}
+
+func TestCrudFlow(t *testing.T) {
+	app := newApp(nil)
+
+	status, created, _ := call(t, app, "POST", "/api/v1/items", `{"name":"pen","description":"blue"}`)
+	if status != http.StatusCreated || created["id"] != float64(1) || created["description"] != "blue" {
+		t.Fatalf("create: got %d %v", status, created)
+	}
+
+	status, got, _ := call(t, app, "GET", "/api/v1/items/1", "")
+	if status != http.StatusOK || got["name"] != "pen" {
+		t.Fatalf("get: got %d %v", status, got)
+	}
+
+	status, replaced, _ := call(t, app, "PUT", "/api/v1/items/1", `{"name":"ink"}`)
+	if status != http.StatusOK || replaced["name"] != "ink" || replaced["description"] != nil {
+		t.Fatalf("replace: got %d %v", status, replaced)
+	}
+
+	status, _, list := call(t, app, "GET", "/api/v1/items", "")
+	if status != http.StatusOK || len(list) != 1 {
+		t.Fatalf("list: got %d %v", status, list)
+	}
+
+	if status, _, _ := call(t, app, "DELETE", "/api/v1/items/1", ""); status != http.StatusNoContent {
+		t.Fatalf("delete: got %d", status)
+	}
+	if status, _, _ := call(t, app, "GET", "/api/v1/items/1", ""); status != http.StatusNotFound {
+		t.Fatalf("get after delete: got %d", status)
+	}
+}
+
+func TestEmptyListIsAnArray(t *testing.T) {
+	status, _, list := call(t, newApp(nil), "GET", "/api/v1/items", "")
+	if status != http.StatusOK || list == nil || len(list) != 0 {
+		t.Fatalf("got %d %v", status, list)
+	}
+}
+
+func TestErrorsUseTheApiFormat(t *testing.T) {
+	app := newApp(nil)
+	cases := []struct {
+		name, method, uri, body string
+		status                  int
+		code                    string
+	}{
+		{"missing item", "GET", "/api/v1/items/7", "", http.StatusNotFound, "not_found"},
+		{"blank name", "POST", "/api/v1/items", `{"name":" "}`, http.StatusBadRequest, "validation_failed"},
+		{"unknown field", "POST", "/api/v1/items", `{"name":"a","extra":1}`, http.StatusBadRequest, "invalid_request"},
+		{"malformed json", "POST", "/api/v1/items", `{`, http.StatusBadRequest, "invalid_request"},
+		{"non-numeric id", "GET", "/api/v1/items/abc", "", http.StatusBadRequest, "invalid_request"},
+		{"non-numeric limit", "GET", "/api/v1/items?limit=x", "", http.StatusBadRequest, "invalid_request"},
+		{"limit too high", "GET", "/api/v1/items?limit=1000", "", http.StatusBadRequest, "validation_failed"},
+		{"unknown route", "GET", "/nope", "", http.StatusNotFound, "not_found"},
+		{"wrong method", "PATCH", "/api/v1/items/1", "", http.StatusMethodNotAllowed, "method_not_allowed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			status, body, _ := call(t, app, tc.method, tc.uri, tc.body)
+			if status != tc.status || errorCode(body) != tc.code {
+				t.Fatalf("got %d %v, want %d %s", status, body, tc.status, tc.code)
+			}
+		})
+	}
+}

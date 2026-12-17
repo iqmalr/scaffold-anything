@@ -1,0 +1,21 @@
+package delivery
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+)
+
+func (h *handlers) health(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+func (h *handlers) ready(c *gin.Context) {
+	if err := h.readiness.Check(c.Request.Context()); err != nil {
+		slog.Error("readiness check failed", "error", err)
+		respondError(c, http.StatusServiceUnavailable, "unavailable", "service is not ready")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}

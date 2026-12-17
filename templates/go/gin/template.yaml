@@ -1,0 +1,33 @@
+id: go/gin
+version: 0.1.0
+schema_version: "1"
+language_min_version: "1.25"   # lowest toolchain CI proves; also the go directive in go.mod unless a version is chosen
+files:
+  - path: .env.example
+  - path: .gitattributes
+  - path: .gitignore
+  - path: README.md
+  - path: cmd/server/main.go
+  - path: go.mod
+  - path: go.sum
+  - path: internal/application/item_service.go
+  - path: internal/application/item_service_test.go
+  - path: internal/config/config.go
+  - path: internal/config/config_test.go
+  - path: internal/delivery/errors.go
+  - path: internal/delivery/health.go
+  - path: internal/delivery/item_handlers.go
+  - path: internal/delivery/router.go
+  - path: internal/delivery/router_test.go
+  - path: internal/domain/errors.go
+  - path: internal/domain/item.go
+  - path: internal/domain/item_test.go
+  - path: internal/domain/repository.go
+  - path: internal/infrastructure/postgres/connect.go
+  - path: internal/infrastructure/postgres/item_repository.go
+  - path: internal/infrastructure/postgres/migrate.go
+  - path: internal/testsupport/memory_repository.go
+  - path: migrations/0001_create_items.sql
+  - path: migrations/embed.go
+  - path: tests/architecture_test.go
+  - path: tests/items_api_test.go
