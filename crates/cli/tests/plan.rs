@@ -58,10 +58,20 @@ fn list_names_both_templates_with_every_field() {
         .collect();
     assert_eq!(
         ids,
-        ["rust-axum-postgres-sqlx-clean", "go-gin-postgres-pgx-clean"]
+        [
+            "rust-axum-postgres-sqlx-clean-minimal",
+            "rust-axum-postgres-sqlx-clean-crud",
+            "go-gin-postgres-pgx-clean-minimal",
+            "go-gin-postgres-pgx-clean-crud"
+        ]
     );
-    for field in ["stack.framework=", "stack.data_access=", "delivery="] {
-        assert_eq!(stdout.matches(field).count(), 2, "{field}");
+    for field in [
+        "stack.framework=",
+        "stack.data_access=",
+        "example=",
+        "delivery=",
+    ] {
+        assert_eq!(stdout.matches(field).count(), 4, "{field}");
     }
 }
 
@@ -75,6 +85,7 @@ fn create_and_validate_help_list_their_options() {
         "--database",
         "--database-name",
         "--data-access",
+        "--example",
         "--json",
     ];
     let write_only = ["--dir", "--yes", "--dry-run"];
@@ -94,7 +105,7 @@ fn create_and_validate_help_list_their_options() {
 #[test]
 fn rejected_inputs_exit_2_with_their_message() {
     let name_rule = r#"project_name: must start with a lowercase letter and contain only lowercase letters, digits and "-" (at most 63 characters)"#;
-    let cases: [(&[&str], &str); 13] = [
+    let cases: [(&[&str], &str); 14] = [
         (&["validate"], "project_name: a project name is required"),
         (&["validate", "Bad_Name"], name_rule),
         (
@@ -111,6 +122,10 @@ fn rejected_inputs_exit_2_with_their_message() {
             r#"unknown value "java" (allowed: go, rust)"#,
         ),
         (
+            &["validate", "demo", "--example", "nope"],
+            r#"example: unknown value "nope" (allowed: crud, minimal)"#,
+        ),
+        (
             &["validate", "demo", "--database", "mysql"],
             r#"unknown value "mysql" (allowed: postgres)"#,
         ),
@@ -123,7 +138,7 @@ fn rejected_inputs_exit_2_with_their_message() {
                 "--framework",
                 "axum",
             ],
-            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean, go-gin-postgres-pgx-clean)",
+            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud)",
         ),
         (
             &[

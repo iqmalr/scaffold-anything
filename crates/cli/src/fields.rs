@@ -30,6 +30,8 @@ pub struct Fields {
     pub database_name: Option<String>,
     #[arg(long, value_name = "V")]
     pub data_access: Option<String>,
+    #[arg(long, value_name = "V")]
+    pub example: Option<String>,
     #[arg(long, value_name = "V,V", value_delimiter = ',')]
     pub delivery: Option<Vec<String>>,
 }
@@ -55,6 +57,7 @@ impl Fields {
             ("stack.database", self.database),
             ("stack.database_name", self.database_name),
             ("stack.data_access", self.data_access),
+            ("example", self.example),
         ];
         let lists = [
             ("communication", self.communication),

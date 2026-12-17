@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::error::Error;
 
-pub(crate) const SCALAR_DIMENSIONS: [&str; 7] = [
+pub(crate) const SCALAR_DIMENSIONS: [&str; 8] = [
     "project_type",
     "architecture",
     "system_style",
@@ -12,6 +12,7 @@ pub(crate) const SCALAR_DIMENSIONS: [&str; 7] = [
     "stack.framework",
     "stack.database",
     "stack.data_access",
+    "example",
 ];
 pub(crate) const LIST_DIMENSIONS: [&str; 2] = ["communication", "delivery"];
 
@@ -34,6 +35,8 @@ pub struct RawConfig {
     pub system_style: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub communication: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub example: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack: Option<RawStack>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,6 +82,7 @@ impl RawConfig {
             "project_type" => one(&self.project_type),
             "architecture" => one(&self.architecture),
             "system_style" => one(&self.system_style),
+            "example" => one(&self.example),
             "communication" => self.communication.clone(),
             "delivery" => self.delivery.clone(),
             "stack.language" => stack.and_then(|s| one(&s.language)),
@@ -109,6 +113,7 @@ impl RawConfig {
             "project_type" => self.project_type = value,
             "architecture" => self.architecture = value,
             "system_style" => self.system_style = value,
+            "example" => self.example = value,
             "stack.language" => stack.language = value,
             "stack.language_version" => stack.language_version = value,
             "stack.framework" => stack.framework = value,
@@ -129,6 +134,7 @@ pub struct Config {
     pub architecture: String,
     pub system_style: String,
     pub communication: Vec<String>,
+    pub example: String,
     pub stack: Stack,
     pub delivery: Vec<String>,
     #[serde(skip)]
