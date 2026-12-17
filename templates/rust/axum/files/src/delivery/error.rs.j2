@@ -13,6 +13,22 @@ pub struct ApiError {
 }
 
 impl ApiError {
+    pub fn not_found() -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            code: "not_found",
+            message: "route not found".into(),
+        }
+    }
+
+    pub fn method_not_allowed() -> Self {
+        Self {
+            status: StatusCode::METHOD_NOT_ALLOWED,
+            code: "method_not_allowed",
+            message: "method not allowed".into(),
+        }
+    }
+
     pub fn unavailable() -> Self {
         Self {
             status: StatusCode::SERVICE_UNAVAILABLE,
@@ -54,13 +70,36 @@ impl From<DomainError> for ApiError {
     }
 }
 
-macro_rules! from_rejection {
-    ($($rejection:ty),*) => {$(
-        impl From<$rejection> for ApiError {
-            fn from(r: $rejection) -> Self {
-                Self { status: r.status(), code: "invalid_request", message: r.body_text() }
-            }
+impl From<JsonRejection> for ApiError {
+    fn from(r: JsonRejection) -> Self {
+        let status = match r.status() {
+            StatusCode::UNPROCESSABLE_ENTITY => StatusCode::BAD_REQUEST,
+            other => other,
+        };
+        Self {
+            status,
+            code: "invalid_request",
+            message: r.body_text(),
         }
-    )*};
+    }
 }
-from_rejection!(JsonRejection, PathRejection, QueryRejection);
+
+impl From<PathRejection> for ApiError {
+    fn from(_: PathRejection) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            code: "invalid_request",
+            message: "id must be a 64-bit integer".into(),
+        }
+    }
+}
+
+impl From<QueryRejection> for ApiError {
+    fn from(_: QueryRejection) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            code: "invalid_request",
+            message: "limit and offset must be integers".into(),
+        }
+    }
+}
