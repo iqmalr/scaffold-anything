@@ -1,0 +1,17 @@
+[package]
+name = "sany"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Command line generator for project scaffolds"
+
+[[bin]]
+name = "sany"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+inquire = "0.9.5"
+sany-core = { path = "../core" }
+serde_json = "1"
+serde_norway = "0.9"
