@@ -1,0 +1,124 @@
+//go:build integration
+
+package tests
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/delivery"
+	"{{ project_name }}/internal/infrastructure/postgres"
+	"{{ project_name }}/migrations"
+)
+
+func temporaryDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	url := os.Getenv("DATABASE_URL")
+	if url == "" {
+		t.Skip("needs DATABASE_URL")
+	}
+	ctx := context.Background()
+
+	admin, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	suffix := make([]byte, 6)
+	if _, err := rand.Read(suffix); err != nil {
+		t.Fatal(err)
+	}
+	name := "test_" + hex.EncodeToString(suffix)
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.Database = name
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		_, _ = admin.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
+		_ = admin.Close(ctx)
+	})
+	if err := postgres.Migrate(ctx, pool, migrations.Files); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+func call(t *testing.T, app http.Handler, method, uri, body string) (int, map[string]any) {
+	t.Helper()
+	request := httptest.NewRequest(method, uri, strings.NewReader(body))
+	if body != "" {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	recorder := httptest.NewRecorder()
+	app.ServeHTTP(recorder, request)
+	var decoded map[string]any
+	if recorder.Body.Len() > 0 && strings.HasPrefix(recorder.Body.String(), "{") {
+		if err := json.Unmarshal(recorder.Body.Bytes(), &decoded); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return recorder.Code, decoded
+}
+
+func TestReadyAndCrudAgainstPostgres(t *testing.T) {
+	pool := temporaryDatabase(t)
+	repository := postgres.NewItemRepository(pool)
+	app := delivery.NewRouter(delivery.Dependencies{
+		Items:     application.NewItemService(repository),
+		Readiness: repository,
+	})
+
+	if status, _ := call(t, app, "GET", "/ready", ""); status != http.StatusOK {
+		t.Fatalf("ready: got %d", status)
+	}
+
+	status, created := call(t, app, "POST", "/api/v1/items", `{"name":"pen","description":"blue"}`)
+	if status != http.StatusCreated {
+		t.Fatalf("create: got %d %v", status, created)
+	}
+	uri := fmt.Sprintf("/api/v1/items/%d", int64(created["id"].(float64)))
+
+	if status, body := call(t, app, "GET", uri, ""); status != http.StatusOK || body["name"] != "pen" {
+		t.Fatalf("get: got %d %v", status, body)
+	}
+	if status, body := call(t, app, "PUT", uri, `{"name":"ink"}`); status != http.StatusOK || body["description"] != nil {
+		t.Fatalf("replace: got %d %v", status, body)
+	}
+	if status, _ := call(t, app, "DELETE", uri, ""); status != http.StatusNoContent {
+		t.Fatalf("delete: got %d", status)
+	}
+	if status, _ := call(t, app, "GET", uri, ""); status != http.StatusNotFound {
+		t.Fatalf("get after delete: got %d", status)
+	}
+	if status, _ := call(t, app, "DELETE", uri, ""); status != http.StatusNotFound {
+		t.Fatalf("second delete: got %d", status)
+	}
+}
+
+func TestMigrateIsIdempotent(t *testing.T) {
+	pool := temporaryDatabase(t)
+	if err := postgres.Migrate(context.Background(), pool, migrations.Files); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+}

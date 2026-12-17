@@ -1,0 +1,33 @@
+package domain
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	NameMax        = 120
+	DescriptionMax = 1000
+)
+
+type Item struct {
+	ID          int64   `json:"id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+}
+
+type NewItem struct {
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+}
+
+func (n NewItem) Validated() (NewItem, error) {
+	name := strings.TrimSpace(n.Name)
+	if length := utf8.RuneCountInString(name); length < 1 || length > NameMax {
+		return NewItem{}, &ValidationError{Message: "name must be 1 to 120 characters"}
+	}
+	if n.Description != nil && utf8.RuneCountInString(*n.Description) > DescriptionMax {
+		return NewItem{}, &ValidationError{Message: "description must be at most 1000 characters"}
+	}
+	return NewItem{Name: name, Description: n.Description}, nil
+}

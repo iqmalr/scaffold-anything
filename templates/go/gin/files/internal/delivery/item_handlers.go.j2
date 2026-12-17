@@ -1,0 +1,116 @@
+package delivery
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/internal/domain"
+)
+
+func decodeItem(c *gin.Context) (domain.NewItem, bool) {
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	var item domain.NewItem
+	if err := decoder.Decode(&item); err != nil {
+		invalidRequest(c, "invalid JSON body: "+err.Error())
+		return domain.NewItem{}, false
+	}
+	return item, true
+}
+
+func itemID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		invalidRequest(c, "id must be a 64-bit integer")
+		return 0, false
+	}
+	return id, true
+}
+
+func optionalInt(c *gin.Context, name string) (*int64, bool) {
+	raw, present := c.GetQuery(name)
+	if !present {
+		return nil, true
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		invalidRequest(c, name+" must be an integer")
+		return nil, false
+	}
+	return &value, true
+}
+
+func (h *handlers) create(c *gin.Context) {
+	item, ok := decodeItem(c)
+	if !ok {
+		return
+	}
+	created, err := h.items.Create(c.Request.Context(), item)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, created)
+}
+
+func (h *handlers) list(c *gin.Context) {
+	limit, ok := optionalInt(c, "limit")
+	if !ok {
+		return
+	}
+	offset, ok := optionalInt(c, "offset")
+	if !ok {
+		return
+	}
+	items, err := h.items.List(c.Request.Context(), limit, offset)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, items)
+}
+
+func (h *handlers) get(c *gin.Context) {
+	id, ok := itemID(c)
+	if !ok {
+		return
+	}
+	item, err := h.items.Get(c.Request.Context(), id)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, item)
+}
+
+func (h *handlers) replace(c *gin.Context) {
+	id, ok := itemID(c)
+	if !ok {
+		return
+	}
+	item, ok := decodeItem(c)
+	if !ok {
+		return
+	}
+	replaced, err := h.items.Replace(c.Request.Context(), id, item)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, replaced)
+}
+
+func (h *handlers) remove(c *gin.Context) {
+	id, ok := itemID(c)
+	if !ok {
+		return
+	}
+	if err := h.items.Delete(c.Request.Context(), id); err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

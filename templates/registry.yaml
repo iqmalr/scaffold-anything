@@ -14,16 +14,18 @@ dimensions:
     rest: { status: supported, default: true }
   stack.language:
     rust: { status: supported, default: true }
-    go: { status: planned }
+    go: { status: supported }
+    typescript: { status: planned }
   stack.language_version:
     latest: { status: supported, default: true }
   stack.framework:
     axum: { status: supported, default: true }
-    gin: { status: planned }
+    gin: { status: supported }
   stack.database:
     postgres: { status: supported, default: true }
   stack.data_access:
     sqlx: { status: supported, default: true }
+    pgx: { status: supported }
   delivery:
     docker: { status: planned }
     compose: { status: planned }
@@ -41,4 +43,16 @@ combinations:
       stack.framework: axum
       stack.database: postgres
       stack.data_access: sqlx
+      delivery: []
+  - id: go-gin-postgres-pgx-clean
+    template: go/gin
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
       delivery: []

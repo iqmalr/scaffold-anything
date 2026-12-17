@@ -1,0 +1,41 @@
+package delivery
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/internal/domain"
+)
+
+type errorBody struct {
+	Error errorDetail `json:"error"`
+}
+
+type errorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func respondError(c *gin.Context, status int, code, message string) {
+	c.AbortWithStatusJSON(status, errorBody{Error: errorDetail{Code: code, Message: message}})
+}
+
+func invalidRequest(c *gin.Context, message string) {
+	respondError(c, http.StatusBadRequest, "invalid_request", message)
+}
+
+func respondDomainError(c *gin.Context, err error) {
+	var validation *domain.ValidationError
+	switch {
+	case errors.As(err, &validation):
+		respondError(c, http.StatusBadRequest, "validation_failed", validation.Message)
+	case errors.Is(err, domain.ErrNotFound):
+		respondError(c, http.StatusNotFound, "not_found", "item not found")
+	default:
+		slog.Error("internal error", "error", err)
+		respondError(c, http.StatusInternalServerError, "internal", "internal server error")
+	}
+}

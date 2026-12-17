@@ -1,0 +1,45 @@
+package delivery
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/domain"
+)
+
+type Dependencies struct {
+	Items     *application.ItemService
+	Readiness domain.Readiness
+}
+
+type handlers struct {
+	items     *application.ItemService
+	readiness domain.Readiness
+}
+
+func NewRouter(deps Dependencies) *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	h := &handlers{items: deps.Items, readiness: deps.Readiness}
+
+	router := gin.New()
+	router.HandleMethodNotAllowed = true
+	router.Use(gin.Recovery())
+	router.NoRoute(func(c *gin.Context) {
+		respondError(c, http.StatusNotFound, "not_found", "route not found")
+	})
+	router.NoMethod(func(c *gin.Context) {
+		respondError(c, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+	})
+
+	router.GET("/health", h.health)
+	router.GET("/ready", h.ready)
+	items := router.Group("/api/v1/items")
+	items.GET("", h.list)
+	items.POST("", h.create)
+	items.GET("/:id", h.get)
+	items.PUT("/:id", h.replace)
+	items.DELETE("/:id", h.remove)
+	return router
+}

@@ -1,0 +1,73 @@
+package tests
+
+import (
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const module = "{{ project_name }}"
+
+var allowed = map[string][]string{
+	"domain":         {},
+	"application":    {module + "/internal/domain"},
+	"infrastructure": {module + "/internal/domain", "github.com/jackc/pgx/v5"},
+	"delivery":       {module + "/internal/application", module + "/internal/domain", "github.com/gin-gonic/gin"},
+}
+
+func isStandardLibrary(path string) bool {
+	return !strings.Contains(strings.SplitN(path, "/", 2)[0], ".") && !strings.HasPrefix(path, module)
+}
+
+func isAllowed(layer, path string) bool {
+	if isStandardLibrary(path) {
+		return true
+	}
+	for _, prefix := range allowed[layer] {
+		if path == prefix || strings.HasPrefix(path, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func TestLayersRespectDependencyDirection(t *testing.T) {
+	var violations []string
+	for layer := range allowed {
+		root := filepath.Join("..", "internal", layer)
+		checked := 0
+		err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			checked++
+			file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+			if err != nil {
+				return err
+			}
+			for _, spec := range file.Imports {
+				imported, err := strconv.Unquote(spec.Path.Value)
+				if err != nil {
+					return err
+				}
+				if !isAllowed(layer, imported) {
+					violations = append(violations, path+": `"+layer+"` must not import `"+imported+"`")
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if checked == 0 {
+			t.Fatalf("no files found for layer %s", layer)
+		}
+	}
+	if len(violations) > 0 {
+		t.Fatal(strings.Join(violations, "\n"))
+	}
+}

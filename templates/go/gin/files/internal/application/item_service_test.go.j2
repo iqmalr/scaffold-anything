@@ -1,0 +1,89 @@
+package application_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/domain"
+	"{{ project_name }}/internal/testsupport"
+)
+
+func service() *application.ItemService {
+	return application.NewItemService(&testsupport.MemoryRepository{})
+}
+
+func newItem(name string) domain.NewItem {
+	return domain.NewItem{Name: name}
+}
+
+func ptr(v int64) *int64 {
+	return &v
+}
+
+func TestCreateThenGet(t *testing.T) {
+	ctx := context.Background()
+	svc := service()
+	created, err := svc.Create(ctx, newItem(" pen "))
+	if err != nil || created.Name != "pen" {
+		t.Fatalf("got %+v, %v", created, err)
+	}
+	got, err := svc.Get(ctx, created.ID)
+	if err != nil || got.ID != created.ID {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestCreateRejectsInvalidItem(t *testing.T) {
+	_, err := service().Create(context.Background(), newItem(""))
+	var validation *domain.ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("want ValidationError, got %v", err)
+	}
+}
+
+func TestGetMissingIsNotFound(t *testing.T) {
+	if _, err := service().Get(context.Background(), 42); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+}
+
+func TestListChecksBoundsAndPaginates(t *testing.T) {
+	ctx := context.Background()
+	svc := service()
+	for _, name := range []string{"a", "b", "c"} {
+		if _, err := svc.Create(ctx, newItem(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := svc.List(ctx, ptr(2), ptr(1))
+	if err != nil || len(page) != 2 {
+		t.Fatalf("got %d items, %v", len(page), err)
+	}
+	for name, args := range map[string][2]*int64{
+		"zero limit":      {ptr(0), nil},
+		"limit too high":  {ptr(application.MaxLimit + 1), nil},
+		"negative offset": {nil, ptr(-1)},
+	} {
+		if _, err := svc.List(ctx, args[0], args[1]); err == nil {
+			t.Errorf("%s must be rejected", name)
+		}
+	}
+}
+
+func TestReplaceAndDelete(t *testing.T) {
+	ctx := context.Background()
+	svc := service()
+	created, _ := svc.Create(ctx, newItem("a"))
+	replaced, err := svc.Replace(ctx, created.ID, newItem("b"))
+	if err != nil || replaced.Name != "b" {
+		t.Fatalf("got %+v, %v", replaced, err)
+	}
+	if err := svc.Delete(ctx, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Delete(ctx, created.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("want ErrNotFound, got %v", err)
+	}
+}

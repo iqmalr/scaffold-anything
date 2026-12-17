@@ -1,0 +1,71 @@
+package testsupport
+
+import (
+	"context"
+	"sync"
+
+	"{{ project_name }}/internal/domain"
+)
+
+type MemoryRepository struct {
+	mu     sync.Mutex
+	items  []domain.Item
+	nextID int64
+}
+
+func (r *MemoryRepository) Create(_ context.Context, item domain.NewItem) (domain.Item, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.nextID++
+	created := domain.Item{ID: r.nextID, Name: item.Name, Description: item.Description}
+	r.items = append(r.items, created)
+	return created, nil
+}
+
+func (r *MemoryRepository) List(_ context.Context, limit, offset int64) ([]domain.Item, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	page := []domain.Item{}
+	for i, item := range r.items {
+		if int64(i) >= offset && int64(len(page)) < limit {
+			page = append(page, item)
+		}
+	}
+	return page, nil
+}
+
+func (r *MemoryRepository) Get(_ context.Context, id int64) (domain.Item, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, item := range r.items {
+		if item.ID == id {
+			return item, nil
+		}
+	}
+	return domain.Item{}, domain.ErrNotFound
+}
+
+func (r *MemoryRepository) Replace(_ context.Context, id int64, item domain.NewItem) (domain.Item, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.items {
+		if r.items[i].ID == id {
+			r.items[i].Name = item.Name
+			r.items[i].Description = item.Description
+			return r.items[i], nil
+		}
+	}
+	return domain.Item{}, domain.ErrNotFound
+}
+
+func (r *MemoryRepository) Delete(_ context.Context, id int64) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.items {
+		if r.items[i].ID == id {
+			r.items = append(r.items[:i], r.items[i+1:]...)
+			return nil
+		}
+	}
+	return domain.ErrNotFound
+}

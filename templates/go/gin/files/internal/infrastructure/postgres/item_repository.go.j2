@@ -1,0 +1,79 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"{{ project_name }}/internal/domain"
+)
+
+type ItemRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewItemRepository(pool *pgxpool.Pool) *ItemRepository {
+	return &ItemRepository{pool: pool}
+}
+
+func scanItem(row pgx.Row) (domain.Item, error) {
+	var item domain.Item
+	err := row.Scan(&item.ID, &item.Name, &item.Description)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Item{}, domain.ErrNotFound
+	}
+	return item, err
+}
+
+func (r *ItemRepository) Create(ctx context.Context, item domain.NewItem) (domain.Item, error) {
+	return scanItem(r.pool.QueryRow(ctx,
+		"INSERT INTO items (name, description) VALUES ($1, $2) RETURNING id, name, description",
+		item.Name, item.Description))
+}
+
+func (r *ItemRepository) List(ctx context.Context, limit, offset int64) ([]domain.Item, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT id, name, description FROM items ORDER BY id LIMIT $1 OFFSET $2", limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []domain.Item{}
+	for rows.Next() {
+		item, err := scanItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *ItemRepository) Get(ctx context.Context, id int64) (domain.Item, error) {
+	return scanItem(r.pool.QueryRow(ctx,
+		"SELECT id, name, description FROM items WHERE id = $1", id))
+}
+
+func (r *ItemRepository) Replace(ctx context.Context, id int64, item domain.NewItem) (domain.Item, error) {
+	return scanItem(r.pool.QueryRow(ctx,
+		"UPDATE items SET name = $2, description = $3 WHERE id = $1 RETURNING id, name, description",
+		id, item.Name, item.Description))
+}
+
+func (r *ItemRepository) Delete(ctx context.Context, id int64) error {
+	tag, err := r.pool.Exec(ctx, "DELETE FROM items WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	return nil
+}
+
+func (r *ItemRepository) Check(ctx context.Context) error {
+	_, err := r.pool.Exec(ctx, "SELECT 1")
+	return err
+}
