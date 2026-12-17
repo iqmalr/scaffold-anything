@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verifies a Rust project the way section 9 of docs/prd-mvp.md describes.
+# Verifies a generated Rust or Go project the way section 9 of docs/prd-mvp.md describes.
 # Usage: scripts/check-project.sh <project-dir>
 # With DATABASE_URL set, also runs the ignored database tests and an end-to-end HTTP check.
 set -euo pipefail
@@ -7,23 +7,42 @@ set -euo pipefail
 dir=${1:?usage: check-project.sh <project-dir>}
 cd "$dir"
 
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-cargo build --locked
+bindir=$(mktemp -d)
+
+if [ -f Cargo.toml ]; then
+  cargo fmt --check
+  cargo clippy --locked --all-targets -- -D warnings
+  cargo test --locked
+  cargo build --locked
+  server="${CARGO_TARGET_DIR:-target}"/debug/"$(sed -n 's/^name = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+  database_tests() { cargo test --locked -- --ignored; }
+elif [ -f go.mod ]; then
+  unformatted=$(gofmt -l .)
+  [ -z "$unformatted" ] || { echo "gofmt needed:"; echo "$unformatted"; exit 1; }
+  go mod tidy -diff
+  go vet ./...
+  go test ./...
+  go build -o "$bindir/server" ./cmd/server
+  server="$bindir/server"
+  database_tests() { go test -count=1 -tags integration ./...; }
+else
+  echo "no Cargo.toml or go.mod in $dir"
+  exit 1
+fi
 
 if [ -z "${DATABASE_URL:-}" ]; then
   echo "DATABASE_URL not set: skipped database tests and end-to-end check"
+  rm -rf "$bindir"
   exit 0
 fi
 
-cargo test --locked -- --ignored
+database_tests
 
 port=${CHECK_PORT:-3917}
 log=$(mktemp)
-PORT=$port "${CARGO_TARGET_DIR:-target}"/debug/"$(sed -n 's/^name = "\(.*\)"/\1/p' Cargo.toml | head -1)" >"$log" 2>&1 &
+PORT=$port "$server" >"$log" 2>&1 &
 pid=$!
-trap 'kill $pid 2>/dev/null || true; rm -f "$log"' EXIT
+trap 'kill $pid 2>/dev/null || true; rm -rf "$log" "$bindir"' EXIT
 
 for _ in $(seq 1 50); do
   curl -sf "http://127.0.0.1:$port/health" >/dev/null && break
