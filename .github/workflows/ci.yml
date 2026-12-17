@@ -41,18 +41,37 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
-      # Until the CLI exists (M2) the render example stands in for `sany create`.
-      - name: Render the latest and the pinned-minimum projects
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: cargo build -q -p sany
+      - name: Create the latest and the pinned-minimum projects
         run: |
-          mkdir -p "$RUNNER_TEMP/cfg"
-          printf 'project_name: ci-sample\n' > "$RUNNER_TEMP/cfg/sample.yaml"
-          printf 'project_name: ci-floor\nstack:\n  language_version: "1.94"\n' > "$RUNNER_TEMP/cfg/floor.yaml"
-          cargo run -q -p sany-core --example render -- "$RUNNER_TEMP/cfg/sample.yaml" "$RUNNER_TEMP/ci-sample"
-          cargo run -q -p sany-core --example render -- "$RUNNER_TEMP/cfg/floor.yaml" "$RUNNER_TEMP/ci-floor"
-          cargo run -q -p sany-core --example render -- "$RUNNER_TEMP/cfg/sample.yaml" "$RUNNER_TEMP/ci-sample-again"
+          sany=$PWD/target/debug/sany
+          "$sany" create ci-sample --yes --dir "$RUNNER_TEMP"
+          "$sany" create ci-floor --yes --language-version 1.94 --dir "$RUNNER_TEMP"
+          "$sany" create ci-go-sample --yes --language go --dir "$RUNNER_TEMP"
+          "$sany" create ci-go-floor --yes --language go --language-version 1.25 --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/again"
+          "$sany" create ci-sample --yes --dir "$RUNNER_TEMP/again"
+          "$sany" create ci-go-sample --yes --language go --dir "$RUNNER_TEMP/again"
       - name: Same config gives identical files
-        run: diff -r "$RUNNER_TEMP/ci-sample" "$RUNNER_TEMP/ci-sample-again"
+        run: |
+          diff -r "$RUNNER_TEMP/ci-sample" "$RUNNER_TEMP/again/ci-sample"
+          diff -r "$RUNNER_TEMP/ci-go-sample" "$RUNNER_TEMP/again/ci-go-sample"
       - name: Verify the latest project
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-sample"
       - name: Verify the project pinned to the minimum toolchain
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-floor"
+      - name: Create a separate database for the Go projects
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_check'
+      - name: Verify the Go project
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/go_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-go-sample"
+      - name: Verify the Go project on the minimum toolchain
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/go_check
+          GOTOOLCHAIN: go1.25.0
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-go-floor"
