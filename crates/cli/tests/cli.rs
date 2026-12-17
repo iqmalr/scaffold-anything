@@ -265,5 +265,17 @@ fn created_sany_yaml_validates_and_names_the_template() {
     );
     assert_eq!(sany(&["validate", "--config", file.to_str().unwrap()]).0, 0);
     assert!(dir.join("my-api/rust-toolchain.toml").is_file());
+    assert!(text.contains("\nexample: minimal\n"), "{text}");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn the_chosen_example_is_written_to_sany_yaml() {
+    let dir = scratch("example");
+    let parent = dir.to_str().unwrap();
+    let args = ["create", "my-api", "--example", "crud", "--dir", parent];
+    assert_eq!(sany(&args).0, 0);
+    let text = fs::read_to_string(dir.join("my-api/sany.yaml")).unwrap();
+    assert!(text.contains("\nexample: crud\n"), "{text}");
     fs::remove_dir_all(&dir).unwrap();
 }
