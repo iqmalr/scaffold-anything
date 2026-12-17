@@ -205,18 +205,23 @@ mod tests {
 
     #[test]
     fn output_is_clean_text() {
-        for file in generate(&config("project_name: payment-service")).unwrap() {
-            assert!(!file.content.contains('\r'), "{} has CR", file.path);
-            assert!(
-                !file.content.contains("{{") && !file.content.contains("{%"),
-                "{} has template syntax",
-                file.path
-            );
-            assert!(
-                file.content.ends_with('\n'),
-                "{} lacks a final newline",
-                file.path
-            );
+        for language in ["rust", "go"] {
+            let c = config(&format!(
+                "project_name: payment-service\nstack:\n  language: {language}"
+            ));
+            for file in generate(&c).unwrap() {
+                assert!(!file.content.contains('\r'), "{} has CR", file.path);
+                assert!(
+                    !file.content.contains("{{") && !file.content.contains("{%"),
+                    "{} has template syntax",
+                    file.path
+                );
+                assert!(
+                    file.content.ends_with('\n'),
+                    "{} lacks a final newline",
+                    file.path
+                );
+            }
         }
     }
 
@@ -234,6 +239,31 @@ mod tests {
         assert!(get("tests/items_api.rs").contains("use payment_service::"));
         assert!(get(".env.example").contains("/payments"));
         assert!(get("README.md").starts_with("# payment-service\n"));
+    }
+
+    #[test]
+    fn go_variables_land_in_the_right_places() {
+        let files = generate(&config(
+            "project_name: payment-service\nstack:\n  language: go\n  database_name: payments",
+        ))
+        .unwrap();
+        let get = |p: &str| files.iter().find(|f| f.path == p).unwrap().content.clone();
+        assert!(get("go.mod").starts_with("module payment-service\n\ngo 1.25.0\n"));
+        assert!(get("cmd/server/main.go").contains("\"payment-service/internal/delivery\""));
+        assert!(get("tests/architecture_test.go").contains("const module = \"payment-service\""));
+        assert!(get(".env.example").contains("/payments"));
+        assert!(get("README.md").starts_with("# payment-service\n"));
+        assert!(!paths(&files).contains(&"Cargo.toml"));
+    }
+
+    #[test]
+    fn go_version_sets_the_go_directive() {
+        let files = generate(&config(
+            "project_name: a\nstack:\n  language: go\n  language_version: \"1.26\"",
+        ))
+        .unwrap();
+        let go_mod = files.iter().find(|f| f.path == "go.mod").unwrap();
+        assert!(go_mod.content.contains("\ngo 1.26.0\n"));
     }
 
     #[test]

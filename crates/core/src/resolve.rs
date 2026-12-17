@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::TEMPLATES;
 use crate::config::{Code, Config, Issue, LIST_DIMENSIONS, RawConfig, SCALAR_DIMENSIONS, Stack};
+use crate::options::options;
 use crate::registry::{Registry, Status, registry};
 use crate::render::manifest;
 
@@ -82,15 +83,19 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
         }
     };
 
-    let scalar = |field: &str, issues: &mut Vec<Issue>| -> String {
+    let mut partial = raw.clone();
+    let mut scalar = |field: &str, issues: &mut Vec<Issue>| -> String {
         match raw.get(field) {
             Some(values) => {
                 let value = values.into_iter().next().unwrap_or_default();
                 issues.extend(check_value(reg, field, &value));
                 value
             }
-            None => match reg.defaults(field).into_iter().next() {
-                Some(default) => default,
+            None => match default_for(reg, &partial, field) {
+                Some(default) => {
+                    let _ = partial.set(field, vec![default.clone()]);
+                    default
+                }
                 None => {
                     issues.push(Issue::new(field, Code::Required, "a value is required"));
                     String::new()
@@ -211,6 +216,18 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
     } else {
         Err(issues)
     }
+}
+
+fn default_for(reg: &Registry, partial: &RawConfig, field: &str) -> Option<String> {
+    options(partial, field)
+        .ok()
+        .and_then(|o| {
+            o.choices
+                .into_iter()
+                .find(|c| c.status == Status::Supported && c.default)
+        })
+        .map(|c| c.value)
+        .or_else(|| reg.defaults(field).into_iter().next())
 }
 
 fn check_value(reg: &Registry, field: &str, value: &str) -> Option<Issue> {
@@ -386,6 +403,30 @@ mod tests {
     }
 
     #[test]
+    fn choosing_go_fills_in_the_go_defaults() {
+        let c = resolve(raw("project_name: a\nstack:\n  language: go")).unwrap();
+        assert_eq!(c.combination, "go-gin-postgres-pgx-clean");
+        assert_eq!(c.template, "go/gin");
+        assert_eq!(c.stack.framework, "gin");
+        assert_eq!(c.stack.data_access, "pgx");
+    }
+
+    #[test]
+    fn choosing_gin_alone_selects_go() {
+        let c = resolve(raw("project_name: a\nstack:\n  framework: gin")).unwrap();
+        assert_eq!(c.stack.language, "go");
+        assert_eq!(c.stack.data_access, "pgx");
+    }
+
+    #[test]
+    fn mixed_languages_are_not_a_supported_combination() {
+        let found = codes(resolve(raw(
+            "project_name: a\nstack:\n  language: go\n  framework: axum",
+        )));
+        assert_eq!(found, [(String::new(), Code::UnsupportedCombination)]);
+    }
+
+    #[test]
     fn missing_name_and_unknown_schema_version_are_reported_together() {
         let found = codes(resolve(raw("schema_version: 2")));
         assert!(found.contains(&("schema_version".into(), Code::UnknownValue)));
@@ -394,12 +435,12 @@ mod tests {
 
     #[test]
     fn planned_and_unknown_values_are_told_apart() {
-        let planned = resolve(raw("project_name: a\nstack:\n  language: go")).unwrap_err();
+        let planned = resolve(raw("project_name: a\nstack:\n  language: typescript")).unwrap_err();
         assert_eq!(planned[0].code, Code::NotSupportedYet);
-        assert_eq!(planned[0].allowed, ["rust"]);
+        assert_eq!(planned[0].allowed, ["go", "rust"]);
         let unknown = resolve(raw("project_name: a\nstack:\n  language: rus")).unwrap_err();
         assert_eq!(unknown[0].code, Code::UnknownValue);
-        assert_eq!(unknown[0].allowed, ["rust"]);
+        assert_eq!(unknown[0].allowed, ["go", "rust"]);
     }
 
     #[test]
@@ -483,6 +524,18 @@ mod tests {
             "numbers compare as numbers, not text"
         );
         assert!(with("2.0").is_ok());
+        let go = |v: &str| {
+            resolve(raw(&format!(
+                "project_name: a\nstack:\n  language: go\n  language_version: \"{v}\""
+            )))
+        };
+        assert!(go("1.25").is_ok());
+        assert!(go("1.100").is_ok());
+        let low = go("1.24").unwrap_err();
+        assert_eq!(
+            (low[0].code, low[0].allowed.clone()),
+            (Code::BelowMinimum, vec!["1.25".to_string()])
+        );
         let low = with("1.93").unwrap_err();
         assert_eq!(low[0].code, Code::BelowMinimum);
         assert_eq!(low[0].allowed, ["1.94"]);
