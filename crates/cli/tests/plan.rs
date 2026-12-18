@@ -105,7 +105,7 @@ fn create_and_validate_help_list_their_options() {
 #[test]
 fn rejected_inputs_exit_2_with_their_message() {
     let name_rule = r#"project_name: must start with a lowercase letter and contain only lowercase letters, digits and "-" (at most 63 characters)"#;
-    let cases: [(&[&str], &str); 14] = [
+    let cases: [(&[&str], &str); 15] = [
         (&["validate"], "project_name: a project name is required"),
         (&["validate", "Bad_Name"], name_rule),
         (
@@ -124,6 +124,10 @@ fn rejected_inputs_exit_2_with_their_message() {
         (
             &["validate", "demo", "--example", "nope"],
             r#"example: unknown value "nope" (allowed: crud, minimal)"#,
+        ),
+        (
+            &["validate", "demo", "--auth", "jwt"],
+            r#"auth: "jwt" is planned but not supported yet (allowed: none)"#,
         ),
         (
             &["validate", "demo", "--database", "mysql"],

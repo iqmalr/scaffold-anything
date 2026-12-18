@@ -266,6 +266,7 @@ fn created_sany_yaml_validates_and_names_the_template() {
     assert_eq!(sany(&["validate", "--config", file.to_str().unwrap()]).0, 0);
     assert!(dir.join("my-api/rust-toolchain.toml").is_file());
     assert!(text.contains("\nexample: minimal\n"), "{text}");
+    assert!(text.contains("\nauth: none\n"), "{text}");
     fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -4,7 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::error::Error;
 
-pub(crate) const SCALAR_DIMENSIONS: [&str; 8] = [
+pub(crate) const SCALAR_DIMENSIONS: [&str; 9] = [
     "project_type",
     "architecture",
     "system_style",
@@ -13,6 +13,7 @@ pub(crate) const SCALAR_DIMENSIONS: [&str; 8] = [
     "stack.database",
     "stack.data_access",
     "example",
+    "auth",
 ];
 pub(crate) const LIST_DIMENSIONS: [&str; 2] = ["communication", "delivery"];
 
@@ -37,6 +38,8 @@ pub struct RawConfig {
     pub communication: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub example: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack: Option<RawStack>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -83,6 +86,7 @@ impl RawConfig {
             "architecture" => one(&self.architecture),
             "system_style" => one(&self.system_style),
             "example" => one(&self.example),
+            "auth" => one(&self.auth),
             "communication" => self.communication.clone(),
             "delivery" => self.delivery.clone(),
             "stack.language" => stack.and_then(|s| one(&s.language)),
@@ -114,6 +118,7 @@ impl RawConfig {
             "architecture" => self.architecture = value,
             "system_style" => self.system_style = value,
             "example" => self.example = value,
+            "auth" => self.auth = value,
             "stack.language" => stack.language = value,
             "stack.language_version" => stack.language_version = value,
             "stack.framework" => stack.framework = value,
@@ -135,6 +140,7 @@ pub struct Config {
     pub system_style: String,
     pub communication: Vec<String>,
     pub example: String,
+    pub auth: String,
     pub stack: Stack,
     pub delivery: Vec<String>,
     #[serde(skip)]

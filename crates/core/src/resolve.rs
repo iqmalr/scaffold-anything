@@ -111,6 +111,7 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
     let database = scalar("stack.database", &mut issues);
     let data_access = scalar("stack.data_access", &mut issues);
     let example = scalar("example", &mut issues);
+    let auth = scalar("auth", &mut issues);
 
     let list = |field: &str, issues: &mut Vec<Issue>| -> Vec<String> {
         let mut values = raw.get(field).unwrap_or_else(|| reg.defaults(field));
@@ -163,6 +164,7 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
         system_style,
         communication,
         example,
+        auth,
         stack: Stack {
             language,
             language_version,
@@ -270,6 +272,7 @@ fn find_combination<'a>(
             "stack.database" => BTreeSet::from([config.stack.database.as_str()]),
             "stack.data_access" => BTreeSet::from([config.stack.data_access.as_str()]),
             "example" => BTreeSet::from([config.example.as_str()]),
+            "auth" => BTreeSet::from([config.auth.as_str()]),
             "communication" => config.communication.iter().map(String::as_str).collect(),
             "delivery" => config.delivery.iter().map(String::as_str).collect(),
             _ => BTreeSet::new(),
@@ -469,6 +472,22 @@ mod tests {
         assert_eq!(found[0].field, "example");
         assert_eq!(found[0].code, Code::UnknownValue);
         assert_eq!(found[0].allowed, ["crud", "minimal"]);
+    }
+
+    #[test]
+    fn auth_defaults_to_none() {
+        let c = resolve(raw("project_name: a")).unwrap();
+        assert_eq!(c.auth, "none");
+    }
+
+    #[test]
+    fn auth_jwt_is_planned_and_unknown_values_list_the_allowed_ones() {
+        let planned = resolve(raw("project_name: a\nauth: jwt")).unwrap_err();
+        assert_eq!(planned[0].field, "auth");
+        assert_eq!(planned[0].code, Code::NotSupportedYet);
+        let unknown = resolve(raw("project_name: a\nauth: nope")).unwrap_err();
+        assert_eq!(unknown[0].code, Code::UnknownValue);
+        assert_eq!(unknown[0].allowed, ["none"]);
     }
 
     #[test]

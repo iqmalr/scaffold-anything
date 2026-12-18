@@ -29,6 +29,9 @@ dimensions:
   example:
     minimal: { status: supported, default: true }
     crud: { status: supported }
+  auth:
+    none: { status: supported, default: true }
+    jwt: { status: planned }
   delivery:
     docker: { status: planned }
     compose: { status: planned }
@@ -47,6 +50,7 @@ combinations:
       stack.database: postgres
       stack.data_access: sqlx
       example: minimal
+      auth: none
       delivery: []
   - id: rust-axum-postgres-sqlx-clean-crud
     template: rust/axum
@@ -60,6 +64,7 @@ combinations:
       stack.database: postgres
       stack.data_access: sqlx
       example: crud
+      auth: none
       delivery: []
   - id: go-gin-postgres-pgx-clean-minimal
     template: go/gin
@@ -73,6 +78,7 @@ combinations:
       stack.database: postgres
       stack.data_access: pgx
       example: minimal
+      auth: none
       delivery: []
   - id: go-gin-postgres-pgx-clean-crud
     template: go/gin
@@ -86,4 +92,5 @@ combinations:
       stack.database: postgres
       stack.data_access: pgx
       example: crud
+      auth: none
       delivery: []
