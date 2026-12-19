@@ -33,6 +33,7 @@ Useful flags for `create` and `validate`:
 - `--config FILE`: read a YAML or JSON configuration. Flags override it.
 - `--language go`: generate the Go and Gin project. The default is `rust`. Choosing Go selects Gin and pgx.
 - `--language-version 1.94`: for Rust, pin the toolchain in `rust-toolchain.toml`. For Go, set the `go` directive in `go.mod` (for example `1.26`). The default is `latest`, which writes no toolchain file for Rust and uses the minimum, Go 1.25, as the `go` directive.
+- `--auth jwt`: add register, login, refresh and logout routes, and protect the item routes with a bearer token. Go only for now; `--auth jwt` alone selects Go. The generated README lists what is not included (rate limiting, roles, item ownership).
 - `--dir PATH`: parent directory of the project.
 - `--dry-run`: list the files without writing.
 - `--json`: print one JSON object, `{"ok":true,"files":[...]}` or `{"ok":false,"issues":[...]}`.
@@ -54,7 +55,7 @@ Two combinations, both PostgreSQL, REST, Clean Architecture, single service:
 
 ## Planned
 
-Docker and Compose, JWT auth, an MCP server, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.
+Docker and Compose, JWT auth for Rust, an MCP server, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.
 
 ## Development
 
