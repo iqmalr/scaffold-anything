@@ -1,0 +1,162 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"testing"
+	"time"
+
+	"{{ project_name }}/internal/domain"
+	"{{ project_name }}/internal/testsupport"
+)
+
+type fakeHasher struct{ comparisons []string }
+
+func (h *fakeHasher) Hash(password string) (string, error) { return "hashed:" + password, nil }
+
+func (h *fakeHasher) Matches(hash, password string) bool {
+	h.comparisons = append(h.comparisons, hash)
+	return hash == "hashed:"+password
+}
+
+type fakeTokens struct{}
+
+func (fakeTokens) Issue(userID int64) (string, time.Duration, error) {
+	return "access-" + strconv.FormatInt(userID, 10), time.Minute, nil
+}
+
+type fakeRefreshTokens struct{ issued int }
+
+func (g *fakeRefreshTokens) New() (string, string, error) {
+	g.issued++
+	token := "refresh-" + strconv.Itoa(g.issued)
+	return token, g.Hash(token), nil
+}
+
+func (g *fakeRefreshTokens) Hash(token string) string { return "hash:" + token }
+
+func newAuth(t *testing.T, refreshTTL time.Duration) (*AuthService, *fakeHasher) {
+	t.Helper()
+	hasher := &fakeHasher{}
+	service, err := NewAuthService(AuthDependencies{
+		Users:         &testsupport.MemoryUserRepository{},
+		Hasher:        hasher,
+		Tokens:        fakeTokens{},
+		RefreshTokens: &fakeRefreshTokens{},
+		RefreshStore:  &testsupport.MemoryRefreshStore{},
+		RefreshTTL:    refreshTTL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return service, hasher
+}
+
+func registered(t *testing.T, service *AuthService) {
+	t.Helper()
+	if _, err := service.Register(context.Background(), domain.Credentials{Email: "Ann@Example.com", Password: "correct horse"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRegisterStoresANormalizedEmailAndAHash(t *testing.T) {
+	service, _ := newAuth(t, time.Hour)
+	user, err := service.Register(context.Background(), domain.Credentials{Email: " Ann@Example.com", Password: "correct horse"})
+	if err != nil || user.Email != "ann@example.com" || user.ID != 1 {
+		t.Fatalf("got %+v, %v", user, err)
+	}
+	account, err := service.deps.Users.FindByEmail(context.Background(), "ann@example.com")
+	if err != nil || account.PasswordHash != "hashed:correct horse" {
+		t.Fatalf("got %+v, %v", account, err)
+	}
+}
+
+func TestRegisterRejectsADuplicateEmail(t *testing.T) {
+	service, _ := newAuth(t, time.Hour)
+	registered(t, service)
+	_, err := service.Register(context.Background(), domain.Credentials{Email: "ann@example.com", Password: "another pass"})
+	if !errors.Is(err, domain.ErrEmailTaken) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestRegisterRejectsInvalidInput(t *testing.T) {
+	service, _ := newAuth(t, time.Hour)
+	_, err := service.Register(context.Background(), domain.Credentials{Email: "nope", Password: "correct horse"})
+	var validation *domain.ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestLoginReturnsASession(t *testing.T) {
+	service, _ := newAuth(t, time.Hour)
+	registered(t, service)
+	session, err := service.Login(context.Background(), domain.Credentials{Email: "ANN@example.com", Password: "correct horse"})
+	if err != nil || session.AccessToken != "access-1" || session.RefreshToken != "refresh-1" || session.ExpiresIn != time.Minute {
+		t.Fatalf("got %+v, %v", session, err)
+	}
+}
+
+func TestLoginFailsTheSameWayForAWrongPasswordAndAnUnknownEmail(t *testing.T) {
+	service, hasher := newAuth(t, time.Hour)
+	registered(t, service)
+	_, wrong := service.Login(context.Background(), domain.Credentials{Email: "ann@example.com", Password: "not the password"})
+	_, unknown := service.Login(context.Background(), domain.Credentials{Email: "bob@example.com", Password: "correct horse"})
+	if !errors.Is(wrong, domain.ErrInvalidCredentials) || !errors.Is(unknown, domain.ErrInvalidCredentials) {
+		t.Fatalf("got %v and %v", wrong, unknown)
+	}
+	if len(hasher.comparisons) != 2 || hasher.comparisons[1] != service.dummyHash {
+		t.Fatalf("an unknown email must still compare against the dummy hash: %v", hasher.comparisons)
+	}
+}
+
+func TestRefreshRotatesTheToken(t *testing.T) {
+	service, _ := newAuth(t, time.Hour)
+	registered(t, service)
+	first, _ := service.Login(context.Background(), domain.Credentials{Email: "ann@example.com", Password: "correct horse"})
+	second, err := service.Refresh(context.Background(), first.RefreshToken)
+	if err != nil || second.RefreshToken == first.RefreshToken || second.AccessToken != "access-1" {
+		t.Fatalf("got %+v, %v", second, err)
+	}
+}
+
+func TestReusingARefreshTokenRevokesTheNewOneToo(t *testing.T) {
+	service, _ := newAuth(t, time.Hour)
+	registered(t, service)
+	first, _ := service.Login(context.Background(), domain.Credentials{Email: "ann@example.com", Password: "correct horse"})
+	second, _ := service.Refresh(context.Background(), first.RefreshToken)
+	if _, err := service.Refresh(context.Background(), first.RefreshToken); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("reuse: got %v", err)
+	}
+	if _, err := service.Refresh(context.Background(), second.RefreshToken); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("the rotated token must be revoked after a reuse: got %v", err)
+	}
+}
+
+func TestRefreshRejectsUnknownAndExpiredTokens(t *testing.T) {
+	service, _ := newAuth(t, -time.Minute)
+	registered(t, service)
+	expired, _ := service.Login(context.Background(), domain.Credentials{Email: "ann@example.com", Password: "correct horse"})
+	for name, token := range map[string]string{"unknown": "nope", "empty": "", "expired": expired.RefreshToken} {
+		if _, err := service.Refresh(context.Background(), token); !errors.Is(err, domain.ErrUnauthorized) {
+			t.Fatalf("%s: got %v", name, err)
+		}
+	}
+}
+
+func TestLogoutRevokesTheRefreshToken(t *testing.T) {
+	service, _ := newAuth(t, time.Hour)
+	registered(t, service)
+	session, _ := service.Login(context.Background(), domain.Credentials{Email: "ann@example.com", Password: "correct horse"})
+	if err := service.Logout(context.Background(), session.RefreshToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.Refresh(context.Background(), session.RefreshToken); !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("got %v", err)
+	}
+	if err := service.Logout(context.Background(), "unknown"); err != nil {
+		t.Fatalf("logout must be idempotent: %v", err)
+	}
+}

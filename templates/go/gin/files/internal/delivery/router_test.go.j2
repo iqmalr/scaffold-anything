@@ -8,10 +8,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+{%- if auth != "jwt" %}
 
 	"{{ project_name }}/internal/application"
 	"{{ project_name }}/internal/delivery"
 	"{{ project_name }}/internal/testsupport"
+{%- endif %}
 )
 
 type readiness struct{ err error }
@@ -19,10 +21,14 @@ type readiness struct{ err error }
 func (r readiness) Check(context.Context) error { return r.err }
 
 func newApp(ready error) http.Handler {
+{%- if auth == "jwt" %}
+	return newSignedInApp(ready)
+{%- else %}
 	return delivery.NewRouter(delivery.Dependencies{
 		Items:     application.NewItemService(&testsupport.MemoryRepository{}),
 		Readiness: readiness{err: ready},
 	})
+{%- endif %}
 }
 
 func call(t *testing.T, app http.Handler, method, uri, body string) (int, map[string]any, []any) {
@@ -68,6 +74,8 @@ func TestReadyFollowsReadiness(t *testing.T) {
 	}
 }
 
+{%- if example == "crud" %}
+
 func TestCrudFlow(t *testing.T) {
 	app := newApp(nil)
 
@@ -98,6 +106,39 @@ func TestCrudFlow(t *testing.T) {
 		t.Fatalf("get after delete: got %d", status)
 	}
 }
+{%- else %}
+
+func TestCreateThenList(t *testing.T) {
+	app := newApp(nil)
+
+	status, created, _ := call(t, app, "POST", "/api/v1/items", `{"name":"pen","description":"blue"}`)
+	if status != http.StatusCreated || created["id"] != float64(1) || created["description"] != "blue" {
+		t.Fatalf("create: got %d %v", status, created)
+	}
+
+	status, _, list := call(t, app, "GET", "/api/v1/items", "")
+	if status != http.StatusOK || len(list) != 1 {
+		t.Fatalf("list: got %d %v", status, list)
+	}
+}
+
+func TestItemRoutesWithAnIDAreNotRegistered(t *testing.T) {
+	app := newApp(nil)
+	for _, method := range []string{"GET", "PUT", "DELETE"} {
+		status, body, _ := call(t, app, method, "/api/v1/items/1", `{"name":"x"}`)
+		if status != http.StatusNotFound || errorCode(body) != "not_found" {
+			t.Fatalf("%s: got %d %v", method, status, body)
+		}
+	}
+}
+
+func TestListIgnoresQueryParameters(t *testing.T) {
+	status, _, list := call(t, newApp(nil), "GET", "/api/v1/items?limit=abc&offset=-1", "")
+	if status != http.StatusOK || list == nil {
+		t.Fatalf("got %d %v", status, list)
+	}
+}
+{%- endif %}
 
 func TestEmptyListIsAnArray(t *testing.T) {
 	status, _, list := call(t, newApp(nil), "GET", "/api/v1/items", "")
@@ -113,15 +154,19 @@ func TestErrorsUseTheApiFormat(t *testing.T) {
 		status                  int
 		code                    string
 	}{
+{%- if example == "crud" %}
 		{"missing item", "GET", "/api/v1/items/7", "", http.StatusNotFound, "not_found"},
+{%- endif %}
 		{"blank name", "POST", "/api/v1/items", `{"name":" "}`, http.StatusBadRequest, "validation_failed"},
 		{"unknown field", "POST", "/api/v1/items", `{"name":"a","extra":1}`, http.StatusBadRequest, "invalid_request"},
 		{"malformed json", "POST", "/api/v1/items", `{`, http.StatusBadRequest, "invalid_request"},
+{%- if example == "crud" %}
 		{"non-numeric id", "GET", "/api/v1/items/abc", "", http.StatusBadRequest, "invalid_request"},
 		{"non-numeric limit", "GET", "/api/v1/items?limit=x", "", http.StatusBadRequest, "invalid_request"},
 		{"limit too high", "GET", "/api/v1/items?limit=1000", "", http.StatusBadRequest, "validation_failed"},
+{%- endif %}
 		{"unknown route", "GET", "/nope", "", http.StatusNotFound, "not_found"},
-		{"wrong method", "PATCH", "/api/v1/items/1", "", http.StatusMethodNotAllowed, "method_not_allowed"},
+		{"wrong method", "PATCH", "/api/v1/items{{ "/1" if example == "crud" else "" }}", "", http.StatusMethodNotAllowed, "method_not_allowed"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

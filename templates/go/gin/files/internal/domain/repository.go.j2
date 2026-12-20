@@ -5,9 +5,11 @@ import "context"
 type ItemRepository interface {
 	Create(ctx context.Context, item NewItem) (Item, error)
 	List(ctx context.Context, limit, offset int64) ([]Item, error)
+{%- if example == "crud" %}
 	Get(ctx context.Context, id int64) (Item, error)
 	Replace(ctx context.Context, id int64, item NewItem) (Item, error)
 	Delete(ctx context.Context, id int64) error
+{%- endif %}
 }
 
 type Readiness interface {

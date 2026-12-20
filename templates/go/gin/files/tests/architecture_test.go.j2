@@ -15,7 +15,7 @@ const module = "{{ project_name }}"
 var allowed = map[string][]string{
 	"domain":         {},
 	"application":    {module + "/internal/domain"},
-	"infrastructure": {module + "/internal/domain", "github.com/jackc/pgx/v5"},
+	"infrastructure": {module + "/internal/domain", "github.com/jackc/pgx/v5"{{ ', "github.com/golang-jwt/jwt/v5", "golang.org/x/crypto"' if auth == "jwt" else "" }}},
 	"delivery":       {module + "/internal/application", module + "/internal/domain", "github.com/gin-gonic/gin"},
 }
 

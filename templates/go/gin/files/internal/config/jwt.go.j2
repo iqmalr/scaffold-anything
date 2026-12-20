@@ -1,0 +1,51 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"time"
+)
+
+const (
+	MinSecretBytes = 32
+	maxAccessTTL   = 24 * time.Hour
+	maxRefreshTTL  = 30 * 24 * time.Hour
+)
+
+type JWTConfig struct {
+	Secret     []byte
+	AccessTTL  time.Duration
+	RefreshTTL time.Duration
+}
+
+func (c *Config) loadJWT() error {
+	secret := os.Getenv("JWT_SECRET")
+	if len(secret) < MinSecretBytes {
+		return fmt.Errorf("JWT_SECRET is required and must be at least %d bytes", MinSecretBytes)
+	}
+	access, err := duration("JWT_TTL", 15*time.Minute, maxAccessTTL)
+	if err != nil {
+		return err
+	}
+	refresh, err := duration("JWT_REFRESH_TTL", 7*24*time.Hour, maxRefreshTTL)
+	if err != nil {
+		return err
+	}
+	if refresh <= access {
+		return fmt.Errorf("JWT_REFRESH_TTL must be longer than JWT_TTL")
+	}
+	c.JWT = JWTConfig{Secret: []byte(secret), AccessTTL: access, RefreshTTL: refresh}
+	return nil
+}
+
+func duration(key string, fallback, limit time.Duration) (time.Duration, error) {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	value, err := time.ParseDuration(raw)
+	if err != nil || value <= 0 || value > limit {
+		return 0, fmt.Errorf("%s must be a duration above zero and at most %s: %s", key, limit, raw)
+	}
+	return value, nil
+}

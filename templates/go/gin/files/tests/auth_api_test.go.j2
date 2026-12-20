@@ -1,0 +1,154 @@
+//go:build integration
+
+package tests
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/delivery"
+	"{{ project_name }}/internal/infrastructure/postgres"
+	"{{ project_name }}/internal/infrastructure/security"
+)
+
+const testSecret = "0123456789abcdef0123456789abcdef"
+
+type bearerTransport struct {
+	next  http.Handler
+	token string
+}
+
+func (b bearerTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	b.next.ServeHTTP(w, r)
+}
+
+func newAuthApp(t *testing.T, pool *pgxpool.Pool) http.Handler {
+	t.Helper()
+	items := postgres.NewItemRepository(pool)
+	tokens := security.NewJWTTokens([]byte(testSecret), time.Hour)
+	auth, err := application.NewAuthService(application.AuthDependencies{
+		Users:         postgres.NewUserRepository(pool),
+		Hasher:        security.NewBcryptHasher(bcrypt.MinCost),
+		Tokens:        tokens,
+		RefreshTokens: security.RefreshTokens{},
+		RefreshStore:  postgres.NewRefreshTokenRepository(pool),
+		RefreshTTL:    24 * time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return delivery.NewRouter(delivery.Dependencies{
+		Items:     application.NewItemService(items),
+		Readiness: items,
+		Auth:      auth,
+		Tokens:    tokens,
+	})
+}
+
+func credentials(email string) string {
+	return `{"email":"` + email + `","password":"correct horse"}`
+}
+
+func signedInApp(t *testing.T, pool *pgxpool.Pool) http.Handler {
+	t.Helper()
+	app := newAuthApp(t, pool)
+	if status, body := call(t, app, "POST", "/api/v1/auth/register", credentials("ann@example.com")); status != http.StatusCreated {
+		t.Fatalf("register: got %d %v", status, body)
+	}
+	status, session := call(t, app, "POST", "/api/v1/auth/login", credentials("ann@example.com"))
+	if status != http.StatusOK {
+		t.Fatalf("login: got %d %v", status, session)
+	}
+	return bearerTransport{next: app, token: session["access_token"].(string)}
+}
+
+func TestAuthFlowAgainstPostgres(t *testing.T) {
+	pool := temporaryDatabase(t)
+	app := newAuthApp(t, pool)
+
+	if status, _ := call(t, app, "GET", "/api/v1/items", ""); status != http.StatusUnauthorized {
+		t.Fatalf("items without a token: got %d", status)
+	}
+	if status, body := call(t, app, "POST", "/api/v1/auth/register", credentials("Ann@Example.com")); status != http.StatusCreated {
+		t.Fatalf("register: got %d %v", status, body)
+	}
+	if status, _ := call(t, app, "POST", "/api/v1/auth/register", credentials("ann@example.com")); status != http.StatusConflict {
+		t.Fatalf("duplicate email: got %d", status)
+	}
+	if status, _ := call(t, app, "POST", "/api/v1/auth/login", `{"email":"ann@example.com","password":"wrong horse"}`); status != http.StatusUnauthorized {
+		t.Fatalf("wrong password: got %d", status)
+	}
+	if status, _ := call(t, app, "POST", "/api/v1/auth/login", credentials("bob@example.com")); status != http.StatusUnauthorized {
+		t.Fatalf("unknown email: got %d", status)
+	}
+
+	status, session := call(t, app, "POST", "/api/v1/auth/login", credentials("ann@example.com"))
+	if status != http.StatusOK {
+		t.Fatalf("login: got %d %v", status, session)
+	}
+	signedIn := bearerTransport{next: app, token: session["access_token"].(string)}
+	if status, body := call(t, signedIn, "POST", "/api/v1/items", `{"name":"pen"}`); status != http.StatusCreated {
+		t.Fatalf("create with a token: got %d %v", status, body)
+	}
+	if status, _ := call(t, signedIn, "GET", "/api/v1/items", ""); status != http.StatusOK {
+		t.Fatalf("list with a token: got %d", status)
+	}
+}
+
+func TestRefreshTokensRotateExpireAndRevokeAgainstPostgres(t *testing.T) {
+	pool := temporaryDatabase(t)
+	app := newAuthApp(t, pool)
+	call(t, app, "POST", "/api/v1/auth/register", credentials("ann@example.com"))
+	_, session := call(t, app, "POST", "/api/v1/auth/login", credentials("ann@example.com"))
+	first := session["refresh_token"].(string)
+	refreshBody := func(token string) string { return `{"refresh_token":"` + token + `"}` }
+
+	status, second := call(t, app, "POST", "/api/v1/auth/refresh", refreshBody(first))
+	if status != http.StatusOK || second["refresh_token"] == first {
+		t.Fatalf("rotate: got %d %v", status, second)
+	}
+	if status, _ := call(t, app, "POST", "/api/v1/auth/refresh", refreshBody(first)); status != http.StatusUnauthorized {
+		t.Fatalf("reuse: got %d", status)
+	}
+	if status, _ := call(t, app, "POST", "/api/v1/auth/refresh", refreshBody(second["refresh_token"].(string))); status != http.StatusUnauthorized {
+		t.Fatalf("the rotated token must be revoked after a reuse: got %d", status)
+	}
+
+	_, session = call(t, app, "POST", "/api/v1/auth/login", credentials("ann@example.com"))
+	third := session["refresh_token"].(string)
+	if status, _ := call(t, app, "POST", "/api/v1/auth/logout", refreshBody(third)); status != http.StatusNoContent {
+		t.Fatalf("logout: got %d", status)
+	}
+	if status, _ := call(t, app, "POST", "/api/v1/auth/refresh", refreshBody(third)); status != http.StatusUnauthorized {
+		t.Fatalf("refresh after logout: got %d", status)
+	}
+
+	_, session = call(t, app, "POST", "/api/v1/auth/login", credentials("ann@example.com"))
+	expiring := session["refresh_token"].(string)
+	if _, err := pool.Exec(t.Context(), "UPDATE refresh_tokens SET expires_at = now() - interval '1 minute' WHERE token_hash = $1", security.RefreshTokens{}.Hash(expiring)); err != nil {
+		t.Fatal(err)
+	}
+	if status, _ := call(t, app, "POST", "/api/v1/auth/refresh", refreshBody(expiring)); status != http.StatusUnauthorized {
+		t.Fatalf("expired: got %d", status)
+	}
+}
+
+func TestPasswordsAreStoredHashed(t *testing.T) {
+	pool := temporaryDatabase(t)
+	app := newAuthApp(t, pool)
+	call(t, app, "POST", "/api/v1/auth/register", credentials("ann@example.com"))
+	var stored string
+	if err := pool.QueryRow(t.Context(), "SELECT password_hash FROM users WHERE email = 'ann@example.com'").Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(stored, "correct horse") || !strings.HasPrefix(stored, "$2") {
+		t.Fatalf("not a bcrypt hash: %q", stored)
+	}
+}

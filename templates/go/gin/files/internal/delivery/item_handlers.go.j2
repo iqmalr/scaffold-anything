@@ -3,8 +3,8 @@ package delivery
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
-
+{% if example == "crud" %}	"strconv"
+{% endif %}
 	"github.com/gin-gonic/gin"
 
 	"{{ project_name }}/internal/domain"
@@ -20,6 +20,8 @@ func decodeItem(c *gin.Context) (domain.NewItem, bool) {
 	}
 	return item, true
 }
+
+{%- if example == "crud" %}
 
 func itemID(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -42,6 +44,7 @@ func optionalInt(c *gin.Context, name string) (*int64, bool) {
 	}
 	return &value, true
 }
+{%- endif %}
 
 func (h *handlers) create(c *gin.Context) {
 	item, ok := decodeItem(c)
@@ -55,6 +58,8 @@ func (h *handlers) create(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, created)
 }
+
+{%- if example == "crud" %}
 
 func (h *handlers) list(c *gin.Context) {
 	limit, ok := optionalInt(c, "limit")
@@ -114,3 +119,14 @@ func (h *handlers) remove(c *gin.Context) {
 	}
 	c.Status(http.StatusNoContent)
 }
+{%- else %}
+
+func (h *handlers) list(c *gin.Context) {
+	items, err := h.items.List(c.Request.Context())
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, items)
+}
+{%- endif %}

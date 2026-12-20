@@ -1,0 +1,86 @@
+package security
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"{{ project_name }}/internal/domain"
+)
+
+var secret = []byte("0123456789abcdef0123456789abcdef")
+
+func sign(t *testing.T, method jwt.SigningMethod, key any, claims jwt.RegisteredClaims) string {
+	t.Helper()
+	signed, err := jwt.NewWithClaims(method, claims).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return signed
+}
+
+func validClaims() jwt.RegisteredClaims {
+	return jwt.RegisteredClaims{Subject: "7", ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}
+}
+
+func rejected(t *testing.T, token string) {
+	t.Helper()
+	_, err := NewJWTTokens(secret, time.Hour).Verify(token)
+	if !errors.Is(err, domain.ErrUnauthorized) {
+		t.Fatalf("want ErrUnauthorized, got %v", err)
+	}
+}
+
+func TestIssueThenVerify(t *testing.T) {
+	tokens := NewJWTTokens(secret, time.Hour)
+	token, expiresIn, err := tokens.Issue(42)
+	if err != nil || expiresIn != time.Hour {
+		t.Fatalf("got %v, %v", expiresIn, err)
+	}
+	userID, err := tokens.Verify(token)
+	if err != nil || userID != 42 {
+		t.Fatalf("got %d, %v", userID, err)
+	}
+}
+
+func TestAnExpiredTokenIsRejected(t *testing.T) {
+	token, _, _ := NewJWTTokens(secret, -time.Minute).Issue(7)
+	rejected(t, token)
+}
+
+func TestATokenSignedWithAnotherSecretIsRejected(t *testing.T) {
+	rejected(t, sign(t, jwt.SigningMethodHS256, []byte("another-secret-another-secret-0000"), validClaims()))
+}
+
+func TestATamperedPayloadIsRejected(t *testing.T) {
+	genuine, _, _ := NewJWTTokens(secret, time.Hour).Issue(7)
+	forged := sign(t, jwt.SigningMethodHS256, secret, jwt.RegisteredClaims{Subject: "1", ExpiresAt: validClaims().ExpiresAt})
+	parts, forgedParts := strings.Split(genuine, "."), strings.Split(forged, ".")
+	rejected(t, parts[0]+"."+forgedParts[1]+"."+parts[2])
+}
+
+func TestAnotherAlgorithmIsRejected(t *testing.T) {
+	rejected(t, sign(t, jwt.SigningMethodHS384, secret, validClaims()))
+	rejected(t, sign(t, jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, validClaims()))
+}
+
+func TestATokenWithoutExpiryIsRejected(t *testing.T) {
+	rejected(t, sign(t, jwt.SigningMethodHS256, secret, jwt.RegisteredClaims{Subject: "7"}))
+}
+
+func TestABadSubjectIsRejected(t *testing.T) {
+	for _, subject := range []string{"", "abc", "0", "-3"} {
+		claims := validClaims()
+		claims.Subject = subject
+		rejected(t, sign(t, jwt.SigningMethodHS256, secret, claims))
+	}
+}
+
+func TestGarbageIsRejected(t *testing.T) {
+	for _, token := range []string{"", "abc", "a.b.c", "Bearer x"} {
+		rejected(t, token)
+	}
+}

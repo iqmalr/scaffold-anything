@@ -1,0 +1,89 @@
+package testsupport
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"{{ project_name }}/internal/domain"
+)
+
+type MemoryUserRepository struct {
+	mu       sync.Mutex
+	accounts []domain.Account
+}
+
+func (r *MemoryUserRepository) Create(_ context.Context, email, passwordHash string) (domain.User, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, account := range r.accounts {
+		if account.User.Email == email {
+			return domain.User{}, domain.ErrEmailTaken
+		}
+	}
+	user := domain.User{ID: int64(len(r.accounts) + 1), Email: email}
+	r.accounts = append(r.accounts, domain.Account{User: user, PasswordHash: passwordHash})
+	return user, nil
+}
+
+func (r *MemoryUserRepository) FindByEmail(_ context.Context, email string) (domain.Account, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, account := range r.accounts {
+		if account.User.Email == email {
+			return account, nil
+		}
+	}
+	return domain.Account{}, domain.ErrUserNotFound
+}
+
+type memoryRefreshToken struct {
+	userID    int64
+	expiresAt time.Time
+	revoked   bool
+}
+
+type MemoryRefreshStore struct {
+	mu     sync.Mutex
+	tokens map[string]*memoryRefreshToken
+}
+
+func (s *MemoryRefreshStore) Save(_ context.Context, userID int64, hash string, expiresAt time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.tokens == nil {
+		s.tokens = map[string]*memoryRefreshToken{}
+	}
+	s.tokens[hash] = &memoryRefreshToken{userID: userID, expiresAt: expiresAt}
+	return nil
+}
+
+func (s *MemoryRefreshStore) Consume(_ context.Context, hash string) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	token, found := s.tokens[hash]
+	switch {
+	case !found:
+		return 0, domain.ErrUnauthorized
+	case token.revoked:
+		for _, other := range s.tokens {
+			if other.userID == token.userID {
+				other.revoked = true
+			}
+		}
+		return 0, domain.ErrUnauthorized
+	case !token.expiresAt.After(time.Now()):
+		return 0, domain.ErrUnauthorized
+	}
+	token.revoked = true
+	return token.userID, nil
+}
+
+func (s *MemoryRefreshStore) Revoke(_ context.Context, hash string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if token, found := s.tokens[hash]; found {
+		token.revoked = true
+	}
+	return nil
+}

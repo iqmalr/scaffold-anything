@@ -1,0 +1,93 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"{{ project_name }}/internal/domain"
+)
+
+const dummyPassword = "password-for-unknown-emails"
+
+type Session struct {
+	AccessToken  string
+	ExpiresIn    time.Duration
+	RefreshToken string
+}
+
+type AuthDependencies struct {
+	Users         domain.UserRepository
+	Hasher        domain.PasswordHasher
+	Tokens        domain.TokenIssuer
+	RefreshTokens domain.RefreshTokenGenerator
+	RefreshStore  domain.RefreshTokenStore
+	RefreshTTL    time.Duration
+}
+
+type AuthService struct {
+	deps      AuthDependencies
+	dummyHash string
+}
+
+func NewAuthService(deps AuthDependencies) (*AuthService, error) {
+	dummyHash, err := deps.Hasher.Hash(dummyPassword)
+	if err != nil {
+		return nil, err
+	}
+	return &AuthService{deps: deps, dummyHash: dummyHash}, nil
+}
+
+func (s *AuthService) Register(ctx context.Context, credentials domain.Credentials) (domain.User, error) {
+	valid, err := credentials.ValidatedForRegistration()
+	if err != nil {
+		return domain.User{}, err
+	}
+	hash, err := s.deps.Hasher.Hash(valid.Password)
+	if err != nil {
+		return domain.User{}, err
+	}
+	return s.deps.Users.Create(ctx, valid.Email, hash)
+}
+
+func (s *AuthService) Login(ctx context.Context, credentials domain.Credentials) (Session, error) {
+	account, err := s.deps.Users.FindByEmail(ctx, domain.NormalizeEmail(credentials.Email))
+	switch {
+	case errors.Is(err, domain.ErrUserNotFound):
+		s.deps.Hasher.Matches(s.dummyHash, credentials.Password)
+		return Session{}, domain.ErrInvalidCredentials
+	case err != nil:
+		return Session{}, err
+	}
+	if !s.deps.Hasher.Matches(account.PasswordHash, credentials.Password) {
+		return Session{}, domain.ErrInvalidCredentials
+	}
+	return s.newSession(ctx, account.User.ID)
+}
+
+func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (Session, error) {
+	userID, err := s.deps.RefreshStore.Consume(ctx, s.deps.RefreshTokens.Hash(refreshToken))
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(ctx, userID)
+}
+
+func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
+	return s.deps.RefreshStore.Revoke(ctx, s.deps.RefreshTokens.Hash(refreshToken))
+}
+
+func (s *AuthService) newSession(ctx context.Context, userID int64) (Session, error) {
+	access, expiresIn, err := s.deps.Tokens.Issue(userID)
+	if err != nil {
+		return Session{}, err
+	}
+	refresh, hash, err := s.deps.RefreshTokens.New()
+	if err != nil {
+		return Session{}, err
+	}
+	if err := s.deps.RefreshStore.Save(ctx, userID, hash, time.Now().Add(s.deps.RefreshTTL)); err != nil {
+		return Session{}, err
+	}
+	return Session{AccessToken: access, ExpiresIn: expiresIn, RefreshToken: refresh}, nil
+}
