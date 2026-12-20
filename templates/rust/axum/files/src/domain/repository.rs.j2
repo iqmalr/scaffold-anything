@@ -7,9 +7,11 @@ use super::item::{Item, NewItem};
 pub trait ItemRepository: Send + Sync {
     async fn create(&self, item: NewItem) -> Result<Item, DomainError>;
     async fn list(&self, limit: i64, offset: i64) -> Result<Vec<Item>, DomainError>;
+{%- if example == "crud" %}
     async fn get(&self, id: i64) -> Result<Item, DomainError>;
     async fn replace(&self, id: i64, item: NewItem) -> Result<Item, DomainError>;
     async fn delete(&self, id: i64) -> Result<(), DomainError>;
+{%- endif %}
 }
 
 #[async_trait]

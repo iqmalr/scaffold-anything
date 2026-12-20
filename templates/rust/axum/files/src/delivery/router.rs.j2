@@ -22,12 +22,14 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/items",
             get(item_handlers::list).post(item_handlers::create),
         )
+{%- if example == "crud" %}
         .route(
             "/api/v1/items/{id}",
             get(item_handlers::get)
                 .put(item_handlers::replace)
                 .delete(item_handlers::delete),
         )
+{%- endif %}
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
         .with_state(state)
@@ -112,6 +114,8 @@ mod tests {
         assert_eq!(body["error"]["code"], "unavailable");
     }
 
+{%- if example == "crud" %}
+
     #[tokio::test]
     async fn crud_flow() {
         let app = app(true);
@@ -151,14 +155,39 @@ mod tests {
             StatusCode::NOT_FOUND
         );
     }
+{%- else %}
+
+    #[tokio::test]
+    async fn create_then_list() {
+        let app = app(true);
+        let (status, created) = call(
+            &app,
+            "POST",
+            "/api/v1/items",
+            Some(json!({"name": "pen", "description": "blue"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(
+            created,
+            json!({"id": 1, "name": "pen", "description": "blue"})
+        );
+
+        let (status, body) = call(&app, "GET", "/api/v1/items", None).await;
+        assert_eq!((status, body), (StatusCode::OK, json!([created])));
+    }
+{%- endif %}
 
     #[tokio::test]
     async fn errors_use_the_api_format() {
         let app = app(true);
 
+{%- if example == "crud" %}
+
         let (status, body) = call(&app, "GET", "/api/v1/items/7", None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["error"]["code"], "not_found");
+{%- endif %}
 
         let (status, body) = call(&app, "POST", "/api/v1/items", Some(json!({"name": " "}))).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -174,9 +203,12 @@ mod tests {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "invalid_request");
 
+{%- if example == "crud" %}
+
         let (status, body) = call(&app, "GET", "/api/v1/items?limit=abc", None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "invalid_request");
+{%- endif %}
 
         let (status, body) = call(&app, "GET", "/nope", None).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
@@ -186,6 +218,8 @@ mod tests {
         assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
         assert_eq!(body["error"]["code"], "method_not_allowed");
 
+{%- if example == "crud" %}
+
         let (status, body) = call(&app, "GET", "/api/v1/items/abc", None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "invalid_request");
@@ -193,5 +227,25 @@ mod tests {
         let (status, body) = call(&app, "GET", "/api/v1/items?limit=1000", None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body["error"]["code"], "validation_failed");
+{%- endif %}
     }
+{%- if example != "crud" %}
+
+    #[tokio::test]
+    async fn item_routes_with_an_id_are_not_registered() {
+        let app = app(true);
+        for method in ["GET", "PUT", "DELETE"] {
+            let (status, body) = call(&app, method, "/api/v1/items/1", None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{method}");
+            assert_eq!(body["error"]["code"], "not_found");
+        }
+    }
+
+    #[tokio::test]
+    async fn list_ignores_query_parameters() {
+        let (status, body) =
+            call(&app(true), "GET", "/api/v1/items?limit=abc&offset=-1", None).await;
+        assert_eq!((status, body), (StatusCode::OK, json!([])));
+    }
+{%- endif %}
 }

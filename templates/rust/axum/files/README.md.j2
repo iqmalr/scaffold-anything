@@ -42,10 +42,14 @@ The ignored tests create and drop their own temporary databases, so the user in 
 | `GET /health` | `200`, the process is up |
 | `GET /ready` | `200` if the database answers, otherwise `503` |
 | `POST /api/v1/items` | `201` with the new item |
+{%- if example == "crud" %}
 | `GET /api/v1/items?limit=20&offset=0` | list, `limit` 1 to 100 |
 | `GET /api/v1/items/{id}` | the item, or `404` |
 | `PUT /api/v1/items/{id}` | replaces `name` and `description` |
 | `DELETE /api/v1/items/{id}` | `204`, or `404` |
+{%- else %}
+| `GET /api/v1/items` | the first 100 items ordered by `id`, no query parameters |
+{%- endif %}
 
 ```bash
 curl -X POST localhost:3000/api/v1/items \
@@ -54,6 +58,10 @@ curl -X POST localhost:3000/api/v1/items \
 ```
 
 Errors always look like `{"error":{"code":"not_found","message":"item not found"}}`.
+{%- if example != "crud" %}
+
+This is the minimal example: a connector plus one resource with `POST` and a list. Routes with an `{id}` answer `404`. For `GET`, `PUT`, `DELETE` and paging, generate with `sany create --example crud`, or add them by following the steps below.
+{%- endif %}
 
 ## Layout
 
