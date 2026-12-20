@@ -481,13 +481,29 @@ mod tests {
     }
 
     #[test]
-    fn auth_jwt_is_planned_and_unknown_values_list_the_allowed_ones() {
-        let planned = resolve(raw("project_name: a\nauth: jwt")).unwrap_err();
-        assert_eq!(planned[0].field, "auth");
-        assert_eq!(planned[0].code, Code::NotSupportedYet);
-        let unknown = resolve(raw("project_name: a\nauth: nope")).unwrap_err();
-        assert_eq!(unknown[0].code, Code::UnknownValue);
-        assert_eq!(unknown[0].allowed, ["none"]);
+    fn auth_jwt_alone_selects_go_and_follows_the_example() {
+        let minimal = resolve(raw("project_name: a\nauth: jwt")).unwrap();
+        assert_eq!(minimal.stack.language, "go");
+        assert_eq!(minimal.combination, "go-gin-postgres-pgx-clean-minimal-jwt");
+        let crud = resolve(raw("project_name: a\nauth: jwt\nexample: crud")).unwrap();
+        assert_eq!(crud.combination, "go-gin-postgres-pgx-clean-crud-jwt");
+        assert_eq!(crud.template, "go/gin");
+    }
+
+    #[test]
+    fn auth_jwt_with_rust_is_an_unsupported_combination() {
+        let found =
+            resolve(raw("project_name: a\nauth: jwt\nstack:\n  language: rust")).unwrap_err();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].code, Code::UnsupportedCombination);
+    }
+
+    #[test]
+    fn unknown_auth_lists_the_allowed_values() {
+        let found = resolve(raw("project_name: a\nauth: nope")).unwrap_err();
+        assert_eq!(found[0].field, "auth");
+        assert_eq!(found[0].code, Code::UnknownValue);
+        assert_eq!(found[0].allowed, ["jwt", "none"]);
     }
 
     #[test]

@@ -271,6 +271,55 @@ fn created_sany_yaml_validates_and_names_the_template() {
 }
 
 #[test]
+fn auth_jwt_writes_the_auth_files_and_is_recorded_in_sany_yaml() {
+    let dir = scratch("auth-jwt");
+    let parent = dir.to_str().unwrap();
+    let args = ["create", "my-api", "--auth", "jwt", "--dir", parent];
+    let (code, _, err) = sany(&args);
+    assert_eq!(code, 0, "{err}");
+    let project = dir.join("my-api");
+    let text = fs::read_to_string(project.join("sany.yaml")).unwrap();
+    assert!(text.contains("\nauth: jwt\n"), "{text}");
+    assert!(text.contains("\n  language: go\n"), "{text}");
+    assert!(
+        project
+            .join("internal/delivery/auth_middleware.go")
+            .is_file()
+    );
+    assert!(project.join("migrations/0002_create_users.sql").is_file());
+    assert_eq!(
+        sany(&[
+            "validate",
+            "--config",
+            project.join("sany.yaml").to_str().unwrap()
+        ])
+        .0,
+        0
+    );
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn auth_jwt_with_rust_exits_2_and_writes_nothing() {
+    let dir = scratch("auth-rust");
+    let parent = dir.to_str().unwrap();
+    let args = [
+        "create",
+        "my-api",
+        "--language",
+        "rust",
+        "--auth",
+        "jwt",
+        "--dir",
+        parent,
+    ];
+    let (code, _, err) = sany(&args);
+    assert_eq!(code, 2, "{err}");
+    assert!(!dir.join("my-api").exists());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn the_chosen_example_is_written_to_sany_yaml() {
     let dir = scratch("example");
     let parent = dir.to_str().unwrap();

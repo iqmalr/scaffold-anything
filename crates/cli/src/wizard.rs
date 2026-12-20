@@ -5,7 +5,7 @@ use sany_core::{Config, RawConfig, Status};
 
 use crate::failure::Failure;
 
-const STEPS: [&str; 11] = [
+const STEPS: [&str; 12] = [
     "stack.language",
     "stack.language_version",
     "project_type",
@@ -16,6 +16,7 @@ const STEPS: [&str; 11] = [
     "system_style",
     "communication",
     "delivery",
+    "auth",
     "example",
 ];
 
@@ -152,7 +153,7 @@ fn refusal(raw: &RawConfig, field: &str, value: &str) -> Option<String> {
 
 fn command(config: &Config) -> String {
     format!(
-        "sany create {} --project-type {} --architecture {} --system-style {} --communication \"{}\" --language {} --language-version {} --framework {} --database {} --database-name {} --data-access {} --example {} --delivery \"{}\" --yes",
+        "sany create {} --project-type {} --architecture {} --system-style {} --communication \"{}\" --language {} --language-version {} --framework {} --database {} --database-name {} --data-access {} --auth {} --example {} --delivery \"{}\" --yes",
         config.project_name,
         config.project_type,
         config.architecture,
@@ -164,6 +165,7 @@ fn command(config: &Config) -> String {
         config.stack.database,
         config.stack.database_name,
         config.stack.data_access,
+        config.auth,
         config.example,
         config.delivery.join(","),
     )
@@ -195,6 +197,6 @@ mod tests {
         let config = sany_core::resolve(raw("my-api")).unwrap();
         let line = command(&config);
         assert!(line.starts_with("sany create my-api --project-type api"));
-        assert!(line.contains("--example minimal --delivery \"\" --yes"));
+        assert!(line.contains("--auth none --example minimal --delivery \"\" --yes"));
     }
 }

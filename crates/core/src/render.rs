@@ -259,6 +259,68 @@ mod tests {
     }
 
     #[test]
+    fn the_rust_minimal_example_leaves_out_the_id_routes() {
+        let get =
+            |files: &[File], p: &str| files.iter().find(|f| f.path == p).unwrap().content.clone();
+        let minimal = generate(&config("project_name: a")).unwrap();
+        let crud = generate(&config("project_name: a\nexample: crud")).unwrap();
+        assert!(!get(&minimal, "src/delivery/router.rs").contains("{id}"));
+        assert!(!get(&minimal, "src/delivery/item_handlers.rs").contains("pub async fn delete"));
+        assert!(!get(&minimal, "src/domain/repository.rs").contains("async fn replace"));
+        assert!(get(&crud, "src/delivery/router.rs").contains("/api/v1/items/{id}"));
+        assert!(get(&crud, "src/domain/repository.rs").contains("async fn replace"));
+        assert_eq!(paths(&minimal), paths(&crud));
+    }
+
+    #[test]
+    fn the_go_minimal_example_leaves_out_the_id_routes() {
+        let get =
+            |files: &[File], p: &str| files.iter().find(|f| f.path == p).unwrap().content.clone();
+        let minimal = generate(&config("project_name: a\nstack:\n  language: go")).unwrap();
+        let crud = generate(&config(
+            "project_name: a\nexample: crud\nstack:\n  language: go",
+        ))
+        .unwrap();
+        assert!(!get(&minimal, "internal/delivery/router.go").contains("/:id"));
+        assert!(!get(&minimal, "internal/domain/repository.go").contains("Replace("));
+        assert!(!get(&minimal, "internal/delivery/item_handlers.go").contains("strconv"));
+        assert!(get(&crud, "internal/delivery/router.go").contains("/:id"));
+        assert!(get(&crud, "internal/domain/repository.go").contains("Replace("));
+        assert_eq!(paths(&minimal), paths(&crud));
+    }
+
+    #[test]
+    fn auth_files_exist_only_with_jwt() {
+        let plain = generate(&config("project_name: a\nstack:\n  language: go")).unwrap();
+        let jwt = generate(&config("project_name: a\nauth: jwt")).unwrap();
+        let auth_only = [
+            "internal/application/auth_service.go",
+            "internal/delivery/auth_middleware.go",
+            "internal/infrastructure/security/jwt_tokens.go",
+            "migrations/0002_create_users.sql",
+            "migrations/0003_create_refresh_tokens.sql",
+            "tests/auth_api_test.go",
+        ];
+        for path in auth_only {
+            assert!(!paths(&plain).contains(&path), "{path}");
+            assert!(paths(&jwt).contains(&path), "{path}");
+        }
+        let get = |p: &str| jwt.iter().find(|f| f.path == p).unwrap().content.clone();
+        assert!(get("go.mod").contains("github.com/golang-jwt/jwt/v5"));
+        assert!(!get("go.mod").contains("golang.org/x/crypto v0.48.0 // indirect"));
+        assert!(get(".env.example").contains("\nJWT_SECRET=\n"));
+        let go_mod = |files: &[File]| {
+            files
+                .iter()
+                .find(|f| f.path == "go.mod")
+                .unwrap()
+                .content
+                .clone()
+        };
+        assert!(!go_mod(&plain).contains("jwt"));
+    }
+
+    #[test]
     fn go_version_sets_the_go_directive() {
         let files = generate(&config(
             "project_name: a\nstack:\n  language: go\n  language_version: \"1.26\"",
