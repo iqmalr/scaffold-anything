@@ -38,8 +38,25 @@ fi
 
 database_tests
 
+auth=none
+example=crud
+if [ -f sany.yaml ]; then
+  auth=$(sed -n 's/^auth: *//p' sany.yaml)
+  auth=${auth:-none}
+  example=$(sed -n 's/^example: *//p' sany.yaml)
+  example=${example:-minimal}
+fi
+
 port=${CHECK_PORT:-3917}
 log=$(mktemp)
+
+if [ "$auth" = jwt ]; then
+  code=0
+  env -u JWT_SECRET PORT=$((port + 1)) timeout 10 "$server" >"$log" 2>&1 || code=$?
+  [ "$code" = 1 ] && grep -q JWT_SECRET "$log" || { cat "$log"; echo "FAIL: the server must refuse to start without JWT_SECRET (exit $code)"; exit 1; }
+  export JWT_SECRET=check-secret-0123456789-abcdefghijklmnop
+fi
+
 PORT=$port "$server" >"$log" 2>&1 &
 pid=$!
 trap 'kill $pid 2>/dev/null || true; rm -rf "$log" "$bindir"' EXIT
@@ -60,15 +77,56 @@ expect() { # expect <status> <curl args...>
 
 expect 200 "$base/health"
 expect 200 "$base/ready"
-created=$(curl -sf -X POST -H 'content-type: application/json' -d '{"name":"pen"}' "$base/api/v1/items")
+auth_header=()
+if [ "$auth" = jwt ]; then
+  json='content-type: application/json'
+  email="check-$$@example.com"
+  credentials="{\"email\":\"$email\",\"password\":\"correct horse\"}"
+  expect 401 "$base/api/v1/items"
+  expect 401 -H 'Authorization: Bearer nope' "$base/api/v1/items"
+  expect 400 -X POST -H "$json" -d '{"email":"nope","password":"correct horse"}' "$base/api/v1/auth/register"
+  expect 201 -X POST -H "$json" -d "$credentials" "$base/api/v1/auth/register"
+  expect 409 -X POST -H "$json" -d "$credentials" "$base/api/v1/auth/register"
+  expect 401 -X POST -H "$json" -d "{\"email\":\"$email\",\"password\":\"wrong horse\"}" "$base/api/v1/auth/login"
+  expect 401 -X POST -H "$json" -d '{"email":"nobody@example.com","password":"correct horse"}' "$base/api/v1/auth/login"
+  session=$(curl -sf -X POST -H "$json" -d "$credentials" "$base/api/v1/auth/login")
+  access=$(echo "$session" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+  refresh=$(echo "$session" | sed -n 's/.*"refresh_token":"\([^"]*\)".*/\1/p')
+  [ -n "$access" ] && [ -n "$refresh" ] || { echo "FAIL: no tokens in $session"; exit 1; }
+  expect 401 -H "Authorization: Bearer ${access%.*}.AAAA" "$base/api/v1/items"
+  auth_header=(-H "Authorization: Bearer $access")
+  expect 200 "${auth_header[@]}" "$base/api/v1/items"
+  expect 200 "$base/health"
+  rotated=$(curl -sf -X POST -H "$json" -d "{\"refresh_token\":\"$refresh\"}" "$base/api/v1/auth/refresh")
+  second=$(echo "$rotated" | sed -n 's/.*"refresh_token":"\([^"]*\)".*/\1/p')
+  [ -n "$second" ] && [ "$second" != "$refresh" ] || { echo "FAIL: refresh did not rotate: $rotated"; exit 1; }
+  expect 401 -X POST -H "$json" -d "{\"refresh_token\":\"$refresh\"}" "$base/api/v1/auth/refresh"
+  expect 401 -X POST -H "$json" -d "{\"refresh_token\":\"$second\"}" "$base/api/v1/auth/refresh"
+  session=$(curl -sf -X POST -H "$json" -d "$credentials" "$base/api/v1/auth/login")
+  refresh=$(echo "$session" | sed -n 's/.*"refresh_token":"\([^"]*\)".*/\1/p')
+  expect 204 -X POST -H "$json" -d "{\"refresh_token\":\"$refresh\"}" "$base/api/v1/auth/logout"
+  expect 401 -X POST -H "$json" -d "{\"refresh_token\":\"$refresh\"}" "$base/api/v1/auth/refresh"
+fi
+
+created=$(curl -sf -X POST ${auth_header[@]+"${auth_header[@]}"} -H 'content-type: application/json' -d '{"name":"pen"}' "$base/api/v1/items")
 id=$(echo "$created" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
 [ -n "$id" ] || { echo "FAIL: no id in $created"; exit 1; }
-expect 200 "$base/api/v1/items/$id"
-expect 200 -X PUT -H 'content-type: application/json' -d '{"name":"ink"}' "$base/api/v1/items/$id"
-expect 200 "$base/api/v1/items"
-expect 400 -X POST -H 'content-type: application/json' -d '{"name":""}' "$base/api/v1/items"
-expect 204 -X DELETE "$base/api/v1/items/$id"
-expect 404 "$base/api/v1/items/$id"
+if [ "$example" = crud ]; then
+  expect 200 ${auth_header[@]+"${auth_header[@]}"} "$base/api/v1/items/$id"
+  expect 200 -X PUT ${auth_header[@]+"${auth_header[@]}"} -H 'content-type: application/json' -d '{"name":"ink"}' "$base/api/v1/items/$id"
+  expect 200 ${auth_header[@]+"${auth_header[@]}"} "$base/api/v1/items"
+  expect 400 -X POST ${auth_header[@]+"${auth_header[@]}"} -H 'content-type: application/json' -d '{"name":""}' "$base/api/v1/items"
+  expect 204 -X DELETE ${auth_header[@]+"${auth_header[@]}"} "$base/api/v1/items/$id"
+  expect 404 ${auth_header[@]+"${auth_header[@]}"} "$base/api/v1/items/$id"
+else
+  listed=$(curl -sf ${auth_header[@]+"${auth_header[@]}"} "$base/api/v1/items")
+  echo "$listed" | grep -q "\"id\":$id" || { echo "FAIL: item $id is not in the list: $listed"; exit 1; }
+  expect 400 -X POST ${auth_header[@]+"${auth_header[@]}"} -H 'content-type: application/json' -d '{"name":""}' "$base/api/v1/items"
+  expect 200 ${auth_header[@]+"${auth_header[@]}"} "$base/api/v1/items?limit=abc"
+  expect 404 ${auth_header[@]+"${auth_header[@]}"} "$base/api/v1/items/$id"
+  expect 404 -X PUT ${auth_header[@]+"${auth_header[@]}"} -H 'content-type: application/json' -d '{"name":"ink"}' "$base/api/v1/items/$id"
+  expect 404 -X DELETE ${auth_header[@]+"${auth_header[@]}"} "$base/api/v1/items/$id"
+fi
 
 # graceful shutdown
 kill -TERM $pid
