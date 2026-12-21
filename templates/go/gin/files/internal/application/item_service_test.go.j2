@@ -18,6 +18,8 @@ func newItem(name string) domain.NewItem {
 	return domain.NewItem{Name: name}
 }
 
+{%- if example == "crud" %}
+
 func ptr(v int64) *int64 {
 	return &v
 }
@@ -35,6 +37,22 @@ func TestCreateThenGet(t *testing.T) {
 	}
 }
 
+{%- else %}
+
+func TestCreateThenList(t *testing.T) {
+	ctx := context.Background()
+	svc := service()
+	created, err := svc.Create(ctx, newItem(" pen "))
+	if err != nil || created.Name != "pen" {
+		t.Fatalf("got %+v, %v", created, err)
+	}
+	items, err := svc.List(ctx)
+	if err != nil || len(items) != 1 || items[0].ID != created.ID {
+		t.Fatalf("got %+v, %v", items, err)
+	}
+}
+{%- endif %}
+
 func TestCreateRejectsInvalidItem(t *testing.T) {
 	_, err := service().Create(context.Background(), newItem(""))
 	var validation *domain.ValidationError
@@ -42,6 +60,8 @@ func TestCreateRejectsInvalidItem(t *testing.T) {
 		t.Fatalf("want ValidationError, got %v", err)
 	}
 }
+
+{%- if example == "crud" %}
 
 func TestGetMissingIsNotFound(t *testing.T) {
 	if _, err := service().Get(context.Background(), 42); !errors.Is(err, domain.ErrNotFound) {
@@ -87,3 +107,19 @@ func TestReplaceAndDelete(t *testing.T) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 }
+{%- else %}
+
+func TestListReturnsTheFirstHundredInOrder(t *testing.T) {
+	ctx := context.Background()
+	svc := service()
+	for i := int64(0); i <= application.ListLimit; i++ {
+		if _, err := svc.Create(ctx, newItem("item")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := svc.List(ctx)
+	if err != nil || int64(len(items)) != application.ListLimit || items[0].ID != 1 {
+		t.Fatalf("got %d items, %v", len(items), err)
+	}
+}
+{%- endif %}

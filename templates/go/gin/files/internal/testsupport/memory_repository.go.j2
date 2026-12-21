@@ -34,6 +34,8 @@ func (r *MemoryRepository) List(_ context.Context, limit, offset int64) ([]domai
 	return page, nil
 }
 
+{%- if example == "crud" %}
+
 func (r *MemoryRepository) Get(_ context.Context, id int64) (domain.Item, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -69,3 +71,4 @@ func (r *MemoryRepository) Delete(_ context.Context, id int64) error {
 	}
 	return domain.ErrNotFound
 }
+{%- endif %}

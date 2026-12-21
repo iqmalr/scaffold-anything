@@ -6,11 +6,12 @@ import (
 	"{{ project_name }}/internal/domain"
 )
 
-const (
+{% if example == "crud" %}const (
 	DefaultLimit int64 = 20
 	MaxLimit     int64 = 100
 )
-
+{% else %}const ListLimit int64 = 100
+{% endif %}
 type ItemService struct {
 	repository domain.ItemRepository
 }
@@ -26,6 +27,8 @@ func (s *ItemService) Create(ctx context.Context, item domain.NewItem) (domain.I
 	}
 	return s.repository.Create(ctx, valid)
 }
+
+{%- if example == "crud" %}
 
 func (s *ItemService) List(ctx context.Context, limit, offset *int64) ([]domain.Item, error) {
 	l, o := DefaultLimit, int64(0)
@@ -56,3 +59,9 @@ func (s *ItemService) Replace(ctx context.Context, id int64, item domain.NewItem
 func (s *ItemService) Delete(ctx context.Context, id int64) error {
 	return s.repository.Delete(ctx, id)
 }
+{%- else %}
+
+func (s *ItemService) List(ctx context.Context) ([]domain.Item, error) {
+	return s.repository.List(ctx, ListLimit, 0)
+}
+{%- endif %}

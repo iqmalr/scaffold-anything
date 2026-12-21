@@ -4,9 +4,10 @@ use crate::domain::error::DomainError;
 use crate::domain::item::{Item, NewItem};
 use crate::domain::repository::ItemRepository;
 
-pub const DEFAULT_LIMIT: i64 = 20;
+{% if example == "crud" %}pub const DEFAULT_LIMIT: i64 = 20;
 pub const MAX_LIMIT: i64 = 100;
-
+{% else %}pub const LIST_LIMIT: i64 = 100;
+{% endif %}
 #[derive(Clone)]
 pub struct ItemService {
     repository: Arc<dyn ItemRepository>,
@@ -20,6 +21,8 @@ impl ItemService {
     pub async fn create(&self, item: NewItem) -> Result<Item, DomainError> {
         self.repository.create(item.validated()?).await
     }
+
+{%- if example == "crud" %}
 
     pub async fn list(
         &self,
@@ -47,6 +50,12 @@ impl ItemService {
     pub async fn delete(&self, id: i64) -> Result<(), DomainError> {
         self.repository.delete(id).await
     }
+{%- else %}
+
+    pub async fn list(&self) -> Result<Vec<Item>, DomainError> {
+        self.repository.list(LIST_LIMIT, 0).await
+    }
+{%- endif %}
 }
 
 #[cfg(test)]
@@ -87,6 +96,8 @@ pub(crate) mod fake {
                 .collect())
         }
 
+{%- if example == "crud" %}
+
         async fn get(&self, id: i64) -> Result<Item, DomainError> {
             let items = self.items.lock().unwrap();
             items
@@ -117,6 +128,7 @@ pub(crate) mod fake {
                 Ok(())
             }
         }
+{%- endif %}
     }
 }
 
@@ -136,6 +148,8 @@ mod tests {
         }
     }
 
+{%- if example == "crud" %}
+
     #[tokio::test]
     async fn create_then_get() {
         let svc = service();
@@ -143,6 +157,16 @@ mod tests {
         assert_eq!(created.name, "pen");
         assert_eq!(svc.get(created.id).await.unwrap(), created);
     }
+{%- else %}
+
+    #[tokio::test]
+    async fn create_then_list() {
+        let svc = service();
+        let created = svc.create(new_item(" pen ")).await.unwrap();
+        assert_eq!(created.name, "pen");
+        assert_eq!(svc.list().await.unwrap(), vec![created]);
+    }
+{%- endif %}
 
     #[tokio::test]
     async fn create_rejects_invalid_item() {
@@ -151,6 +175,8 @@ mod tests {
             Err(DomainError::Validation(_))
         ));
     }
+
+{%- if example == "crud" %}
 
     #[tokio::test]
     async fn get_missing_is_not_found() {
@@ -180,4 +206,17 @@ mod tests {
         svc.delete(id).await.unwrap();
         assert!(matches!(svc.delete(id).await, Err(DomainError::NotFound)));
     }
+{%- else %}
+
+    #[tokio::test]
+    async fn list_returns_the_first_hundred_in_order() {
+        let svc = service();
+        for n in 0..=LIST_LIMIT {
+            svc.create(new_item(&format!("item {n}"))).await.unwrap();
+        }
+        let items = svc.list().await.unwrap();
+        assert_eq!(items.len() as i64, LIST_LIMIT);
+        assert_eq!(items[0].id, 1);
+    }
+{%- endif %}
 }

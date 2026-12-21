@@ -48,7 +48,7 @@ async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
 
 #[sqlx::test]
 #[ignore = "needs DATABASE_URL"]
-async fn ready_and_crud_against_postgres(pool: PgPool) {
+async fn ready_{{ "and_crud" if example == "crud" else "create_and_list" }}_against_postgres(pool: PgPool) {
     let app = app(pool);
     assert_eq!(call(&app, "GET", "/ready", None).await.0, StatusCode::OK);
 
@@ -60,6 +60,7 @@ async fn ready_and_crud_against_postgres(pool: PgPool) {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
+{%- if example == "crud" %}
     let id = created["id"].as_i64().unwrap();
     let uri = format!("/api/v1/items/{id}");
 
@@ -87,4 +88,9 @@ async fn ready_and_crud_against_postgres(pool: PgPool) {
         call(&app, "DELETE", &uri, None).await.0,
         StatusCode::NOT_FOUND
     );
+{%- else %}
+
+    let (status, list) = call(&app, "GET", "/api/v1/items", None).await;
+    assert_eq!((status, list), (StatusCode::OK, json!([created])));
+{%- endif %}
 }

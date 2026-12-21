@@ -1,0 +1,27 @@
+package delivery
+
+import (
+	"log/slog"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/internal/domain"
+)
+
+func requireToken(verifier domain.TokenVerifier) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		scheme, token, found := strings.Cut(c.GetHeader("Authorization"), " ")
+		token = strings.TrimSpace(token)
+		if !found || !strings.EqualFold(scheme, "Bearer") || token == "" {
+			unauthorized(c)
+			return
+		}
+		if _, err := verifier.Verify(token); err != nil {
+			slog.Debug("token rejected", "error", err)
+			unauthorized(c)
+			return
+		}
+		c.Next()
+	}
+}

@@ -1,5 +1,5 @@
 id: go/gin
-version: 0.1.0
+version: 0.3.0
 schema_version: "1"
 language_min_version: "1.25"   # lowest toolchain CI proves; also the go directive in go.mod unless a version is chosen
 files:
@@ -10,24 +10,68 @@ files:
   - path: cmd/server/main.go
   - path: go.mod
   - path: go.sum
+  - path: internal/application/auth_service.go
+    when: auth == "jwt"
+  - path: internal/application/auth_service_test.go
+    when: auth == "jwt"
   - path: internal/application/item_service.go
   - path: internal/application/item_service_test.go
   - path: internal/config/config.go
   - path: internal/config/config_test.go
+  - path: internal/config/jwt.go
+    when: auth == "jwt"
+  - path: internal/config/jwt_test.go
+    when: auth == "jwt"
+  - path: internal/delivery/auth_handlers.go
+    when: auth == "jwt"
+  - path: internal/delivery/auth_middleware.go
+    when: auth == "jwt"
+  - path: internal/delivery/auth_test.go
+    when: auth == "jwt"
   - path: internal/delivery/errors.go
   - path: internal/delivery/health.go
   - path: internal/delivery/item_handlers.go
   - path: internal/delivery/router.go
   - path: internal/delivery/router_test.go
+  - path: internal/domain/auth.go
+    when: auth == "jwt"
   - path: internal/domain/errors.go
   - path: internal/domain/item.go
   - path: internal/domain/item_test.go
   - path: internal/domain/repository.go
+  - path: internal/domain/user.go
+    when: auth == "jwt"
+  - path: internal/domain/user_test.go
+    when: auth == "jwt"
   - path: internal/infrastructure/postgres/connect.go
   - path: internal/infrastructure/postgres/item_repository.go
   - path: internal/infrastructure/postgres/migrate.go
+  - path: internal/infrastructure/postgres/refresh_token_repository.go
+    when: auth == "jwt"
+  - path: internal/infrastructure/postgres/user_repository.go
+    when: auth == "jwt"
+  - path: internal/infrastructure/security/bcrypt_hasher.go
+    when: auth == "jwt"
+  - path: internal/infrastructure/security/bcrypt_hasher_test.go
+    when: auth == "jwt"
+  - path: internal/infrastructure/security/jwt_tokens.go
+    when: auth == "jwt"
+  - path: internal/infrastructure/security/jwt_tokens_test.go
+    when: auth == "jwt"
+  - path: internal/infrastructure/security/refresh_tokens.go
+    when: auth == "jwt"
+  - path: internal/infrastructure/security/refresh_tokens_test.go
+    when: auth == "jwt"
+  - path: internal/testsupport/memory_auth.go
+    when: auth == "jwt"
   - path: internal/testsupport/memory_repository.go
   - path: migrations/0001_create_items.sql
+  - path: migrations/0002_create_users.sql
+    when: auth == "jwt"
+  - path: migrations/0003_create_refresh_tokens.sql
+    when: auth == "jwt"
   - path: migrations/embed.go
   - path: tests/architecture_test.go
+  - path: tests/auth_api_test.go
+    when: auth == "jwt"
   - path: tests/items_api_test.go

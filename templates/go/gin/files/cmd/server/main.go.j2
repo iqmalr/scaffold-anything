@@ -19,6 +19,9 @@ import (
 	"{{ project_name }}/internal/config"
 	"{{ project_name }}/internal/delivery"
 	"{{ project_name }}/internal/infrastructure/postgres"
+{%- if auth == "jwt" %}
+	"{{ project_name }}/internal/infrastructure/security"
+{%- endif %}
 	"{{ project_name }}/migrations"
 )
 
@@ -53,10 +56,28 @@ func run() error {
 	}
 
 	repository := postgres.NewItemRepository(pool)
+{%- if auth == "jwt" %}
+	tokens := security.NewJWTTokens(cfg.JWT.Secret, cfg.JWT.AccessTTL)
+	auth, err := application.NewAuthService(application.AuthDependencies{
+		Users:         postgres.NewUserRepository(pool),
+		Hasher:        security.NewBcryptHasher(security.DefaultBcryptCost),
+		Tokens:        tokens,
+		RefreshTokens: security.RefreshTokens{},
+		RefreshStore:  postgres.NewRefreshTokenRepository(pool),
+		RefreshTTL:    cfg.JWT.RefreshTTL,
+	})
+	if err != nil {
+		return err
+	}
+{%- endif %}
 	server := &http.Server{
 		Handler: delivery.NewRouter(delivery.Dependencies{
 			Items:     application.NewItemService(repository),
 			Readiness: repository,
+{%- if auth == "jwt" %}
+			Auth:      auth,
+			Tokens:    tokens,
+{%- endif %}
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

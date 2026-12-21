@@ -62,16 +62,19 @@ fn list_names_both_templates_with_every_field() {
             "rust-axum-postgres-sqlx-clean-minimal",
             "rust-axum-postgres-sqlx-clean-crud",
             "go-gin-postgres-pgx-clean-minimal",
-            "go-gin-postgres-pgx-clean-crud"
+            "go-gin-postgres-pgx-clean-crud",
+            "go-gin-postgres-pgx-clean-minimal-jwt",
+            "go-gin-postgres-pgx-clean-crud-jwt"
         ]
     );
     for field in [
         "stack.framework=",
         "stack.data_access=",
         "example=",
+        "auth=",
         "delivery=",
     ] {
-        assert_eq!(stdout.matches(field).count(), 4, "{field}");
+        assert_eq!(stdout.matches(field).count(), 6, "{field}");
     }
 }
 
@@ -126,8 +129,8 @@ fn rejected_inputs_exit_2_with_their_message() {
             r#"example: unknown value "nope" (allowed: crud, minimal)"#,
         ),
         (
-            &["validate", "demo", "--auth", "jwt"],
-            r#"auth: "jwt" is planned but not supported yet (allowed: none)"#,
+            &["validate", "demo", "--auth", "nope"],
+            r#"auth: unknown value "nope" (allowed: jwt, none)"#,
         ),
         (
             &["validate", "demo", "--database", "mysql"],
@@ -142,7 +145,7 @@ fn rejected_inputs_exit_2_with_their_message() {
                 "--framework",
                 "axum",
             ],
-            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud)",
+            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt)",
         ),
         (
             &[

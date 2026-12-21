@@ -1,0 +1,48 @@
+package security
+
+import (
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"{{ project_name }}/internal/domain"
+)
+
+type JWTTokens struct {
+	secret []byte
+	ttl    time.Duration
+}
+
+func NewJWTTokens(secret []byte, ttl time.Duration) *JWTTokens {
+	return &JWTTokens{secret: secret, ttl: ttl}
+}
+
+func (t *JWTTokens) Issue(userID int64) (string, time.Duration, error) {
+	now := time.Now()
+	claims := jwt.RegisteredClaims{
+		Subject:   strconv.FormatInt(userID, 10),
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(t.ttl)),
+	}
+	signed, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(t.secret)
+	return signed, t.ttl, err
+}
+
+func (t *JWTTokens) Verify(token string) (int64, error) {
+	var claims jwt.RegisteredClaims
+	_, err := jwt.ParseWithClaims(token, &claims,
+		func(*jwt.Token) (any, error) { return t.secret, nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithExpirationRequired(),
+	)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %v", domain.ErrUnauthorized, err)
+	}
+	userID, err := strconv.ParseInt(claims.Subject, 10, 64)
+	if err != nil || userID < 1 {
+		return 0, fmt.Errorf("%w: the subject is not a user id", domain.ErrUnauthorized)
+	}
+	return userID, nil
+}

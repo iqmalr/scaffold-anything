@@ -7,8 +7,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
-	"net/http"
+{% if example == "crud" %}	"fmt"
+{% endif %}	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -17,9 +17,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"{{ project_name }}/internal/application"
+{% if auth != "jwt" %}	"{{ project_name }}/internal/application"
 	"{{ project_name }}/internal/delivery"
-	"{{ project_name }}/internal/infrastructure/postgres"
+{% endif %}	"{{ project_name }}/internal/infrastructure/postgres"
 	"{{ project_name }}/migrations"
 )
 
@@ -81,13 +81,17 @@ func call(t *testing.T, app http.Handler, method, uri, body string) (int, map[st
 	return recorder.Code, decoded
 }
 
-func TestReadyAndCrudAgainstPostgres(t *testing.T) {
+func TestReady{{ "AndCrud" if example == "crud" else "CreateAndList" }}AgainstPostgres(t *testing.T) {
 	pool := temporaryDatabase(t)
+{%- if auth == "jwt" %}
+	app := signedInApp(t, pool)
+{%- else %}
 	repository := postgres.NewItemRepository(pool)
 	app := delivery.NewRouter(delivery.Dependencies{
 		Items:     application.NewItemService(repository),
 		Readiness: repository,
 	})
+{%- endif %}
 
 	if status, _ := call(t, app, "GET", "/ready", ""); status != http.StatusOK {
 		t.Fatalf("ready: got %d", status)
@@ -97,6 +101,7 @@ func TestReadyAndCrudAgainstPostgres(t *testing.T) {
 	if status != http.StatusCreated {
 		t.Fatalf("create: got %d %v", status, created)
 	}
+{%- if example == "crud" %}
 	uri := fmt.Sprintf("/api/v1/items/%d", int64(created["id"].(float64)))
 
 	if status, body := call(t, app, "GET", uri, ""); status != http.StatusOK || body["name"] != "pen" {
@@ -114,6 +119,16 @@ func TestReadyAndCrudAgainstPostgres(t *testing.T) {
 	if status, _ := call(t, app, "DELETE", uri, ""); status != http.StatusNotFound {
 		t.Fatalf("second delete: got %d", status)
 	}
+{%- else %}
+	list := httptest.NewRecorder()
+	app.ServeHTTP(list, httptest.NewRequest("GET", "/api/v1/items", nil))
+	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), `"name":"pen"`) {
+		t.Fatalf("list: got %d %s", list.Code, list.Body)
+	}
+	if status, _ := call(t, app, "GET", "/api/v1/items/1", ""); status != http.StatusNotFound {
+		t.Fatalf("get by id: got %d", status)
+	}
+{%- endif %}
 }
 
 func TestMigrateIsIdempotent(t *testing.T) {

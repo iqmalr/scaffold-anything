@@ -1,0 +1,65 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+const testSecret = "0123456789abcdef0123456789abcdef"
+
+func jwtEnvironment(t *testing.T) {
+	t.Helper()
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("JWT_SECRET", testSecret)
+	t.Setenv("JWT_TTL", "")
+	t.Setenv("JWT_REFRESH_TTL", "")
+}
+
+func TestLoadAppliesTheJWTDefaults(t *testing.T) {
+	jwtEnvironment(t)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(cfg.JWT.Secret) != testSecret || cfg.JWT.AccessTTL != 15*time.Minute || cfg.JWT.RefreshTTL != 7*24*time.Hour {
+		t.Fatalf("unexpected defaults: %+v", cfg.JWT)
+	}
+}
+
+func TestLoadRequiresALongEnoughSecret(t *testing.T) {
+	for name, secret := range map[string]string{"missing": "", "short": strings.Repeat("a", MinSecretBytes-1)} {
+		t.Run(name, func(t *testing.T) {
+			jwtEnvironment(t)
+			t.Setenv("JWT_SECRET", secret)
+			if _, err := Load(); err == nil {
+				t.Fatal("a missing or short JWT_SECRET must fail")
+			}
+		})
+	}
+	jwtEnvironment(t)
+	t.Setenv("JWT_SECRET", strings.Repeat("a", MinSecretBytes))
+	if _, err := Load(); err != nil {
+		t.Fatalf("a secret of exactly %d bytes must pass: %v", MinSecretBytes, err)
+	}
+}
+
+func TestLoadRejectsBadLifetimes(t *testing.T) {
+	cases := map[string][2]string{
+		"not a duration":              {"JWT_TTL", "soon"},
+		"zero":                        {"JWT_TTL", "0s"},
+		"negative":                    {"JWT_TTL", "-5m"},
+		"access too long":             {"JWT_TTL", "25h"},
+		"refresh too long":            {"JWT_REFRESH_TTL", "721h"},
+		"refresh shorter than access": {"JWT_REFRESH_TTL", "5m"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			jwtEnvironment(t)
+			t.Setenv(c[0], c[1])
+			if _, err := Load(); err == nil {
+				t.Fatalf("%s=%s must fail", c[0], c[1])
+			}
+		})
+	}
+}

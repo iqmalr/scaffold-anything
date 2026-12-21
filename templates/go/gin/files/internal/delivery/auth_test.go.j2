@@ -1,0 +1,274 @@
+package delivery_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/delivery"
+	"{{ project_name }}/internal/infrastructure/security"
+	"{{ project_name }}/internal/testsupport"
+)
+
+const testSecret = "0123456789abcdef0123456789abcdef"
+
+type harness struct {
+	handler http.Handler
+	tokens  *security.JWTTokens
+}
+
+func newHarness(ready error, accessTTL time.Duration) harness {
+	tokens := security.NewJWTTokens([]byte(testSecret), accessTTL)
+	auth, err := application.NewAuthService(application.AuthDependencies{
+		Users:         &testsupport.MemoryUserRepository{},
+		Hasher:        security.NewBcryptHasher(bcrypt.MinCost),
+		Tokens:        tokens,
+		RefreshTokens: security.RefreshTokens{},
+		RefreshStore:  &testsupport.MemoryRefreshStore{},
+		RefreshTTL:    time.Hour,
+	})
+	if err != nil {
+		panic(err)
+	}
+	return harness{
+		tokens: tokens,
+		handler: delivery.NewRouter(delivery.Dependencies{
+			Items:     application.NewItemService(&testsupport.MemoryRepository{}),
+			Readiness: readiness{err: ready},
+			Auth:      auth,
+			Tokens:    tokens,
+		}),
+	}
+}
+
+type bearerTransport struct {
+	next  http.Handler
+	token string
+}
+
+func (b bearerTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	r.Header.Set("Authorization", "Bearer "+b.token)
+	b.next.ServeHTTP(w, r)
+}
+
+func newSignedInApp(ready error) http.Handler {
+	h := newHarness(ready, time.Hour)
+	token, _, err := h.tokens.Issue(1)
+	if err != nil {
+		panic(err)
+	}
+	return bearerTransport{next: h.handler, token: token}
+}
+
+func send(t *testing.T, app http.Handler, method, uri, body string, headers ...string) (*httptest.ResponseRecorder, map[string]any) {
+	t.Helper()
+	request := httptest.NewRequest(method, uri, strings.NewReader(body))
+	for i := 0; i+1 < len(headers); i += 2 {
+		request.Header.Set(headers[i], headers[i+1])
+	}
+	recorder := httptest.NewRecorder()
+	app.ServeHTTP(recorder, request)
+	var decoded map[string]any
+	if strings.HasPrefix(recorder.Body.String(), "{") {
+		if err := json.Unmarshal(recorder.Body.Bytes(), &decoded); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return recorder, decoded
+}
+
+func register(t *testing.T, app http.Handler) {
+	t.Helper()
+	if response, body := send(t, app, "POST", "/api/v1/auth/register", `{"email":"ann@example.com","password":"correct horse"}`); response.Code != http.StatusCreated {
+		t.Fatalf("register: got %d %v", response.Code, body)
+	}
+}
+
+func login(t *testing.T, app http.Handler) map[string]any {
+	t.Helper()
+	response, body := send(t, app, "POST", "/api/v1/auth/login", `{"email":"ann@example.com","password":"correct horse"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("login: got %d %v", response.Code, body)
+	}
+	return body
+}
+
+func TestRegisterReturnsTheUserWithoutAnyPassword(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	response, body := send(t, app, "POST", "/api/v1/auth/register", `{"email":" Ann@Example.com ","password":"correct horse"}`)
+	if response.Code != http.StatusCreated || body["email"] != "ann@example.com" || body["id"] != float64(1) {
+		t.Fatalf("got %d %v", response.Code, body)
+	}
+	if strings.Contains(response.Body.String(), "password") || strings.Contains(response.Body.String(), "$2") {
+		t.Fatalf("the response must carry no password or hash: %s", response.Body)
+	}
+}
+
+func TestRegisterErrors(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	register(t, app)
+	cases := []struct {
+		name, body string
+		status     int
+		code       string
+	}{
+		{"duplicate", `{"email":"ANN@example.com","password":"another pass"}`, http.StatusConflict, "email_taken"},
+		{"bad email", `{"email":"nope","password":"correct horse"}`, http.StatusBadRequest, "validation_failed"},
+		{"short password", `{"email":"bob@example.com","password":"short"}`, http.StatusBadRequest, "validation_failed"},
+		{"unknown field", `{"email":"bob@example.com","password":"correct horse","admin":true}`, http.StatusBadRequest, "invalid_request"},
+		{"malformed json", `{`, http.StatusBadRequest, "invalid_request"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			response, body := send(t, app, "POST", "/api/v1/auth/register", tc.body)
+			if response.Code != tc.status || errorCode(body) != tc.code {
+				t.Fatalf("got %d %v, want %d %s", response.Code, body, tc.status, tc.code)
+			}
+		})
+	}
+}
+
+func TestLoginReturnsATokenPair(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	register(t, app)
+	response, body := send(t, app, "POST", "/api/v1/auth/login", `{"email":"ann@example.com","password":"correct horse"}`)
+	if response.Code != http.StatusOK || body["token_type"] != "Bearer" || body["expires_in"] != float64(3600) {
+		t.Fatalf("got %d %v", response.Code, body)
+	}
+	if body["access_token"] == "" || body["refresh_token"] == "" || response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("got %v %v", body, response.Header())
+	}
+}
+
+func TestLoginFailsTheSameWayForAWrongPasswordAndAnUnknownEmail(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	register(t, app)
+	wrong, wrongBody := send(t, app, "POST", "/api/v1/auth/login", `{"email":"ann@example.com","password":"wrong horse"}`)
+	unknown, unknownBody := send(t, app, "POST", "/api/v1/auth/login", `{"email":"bob@example.com","password":"correct horse"}`)
+	if wrong.Code != http.StatusUnauthorized || unknown.Code != http.StatusUnauthorized {
+		t.Fatalf("got %d and %d", wrong.Code, unknown.Code)
+	}
+	if wrong.Body.String() != unknown.Body.String() || errorCode(wrongBody) != "invalid_credentials" || errorCode(unknownBody) != "invalid_credentials" {
+		t.Fatalf("the two failures must look alike: %s vs %s", wrong.Body, unknown.Body)
+	}
+}
+
+func TestItemRoutesNeedAValidToken(t *testing.T) {
+	h := newHarness(nil, time.Hour)
+	register(t, h.handler)
+	valid := login(t, h.handler)["access_token"].(string)
+	expired, _, _ := security.NewJWTTokens([]byte(testSecret), -time.Minute).Issue(1)
+	other, _, _ := security.NewJWTTokens([]byte("another-secret-another-secret-0000"), time.Hour).Issue(1)
+	tampered := valid[:len(valid)-2] + "xx"
+
+	cases := []struct {
+		name, header string
+		status       int
+	}{
+		{"no header", "", http.StatusUnauthorized},
+		{"wrong scheme", "Basic " + valid, http.StatusUnauthorized},
+		{"no token", "Bearer ", http.StatusUnauthorized},
+		{"garbage", "Bearer abc", http.StatusUnauthorized},
+		{"tampered", "Bearer " + tampered, http.StatusUnauthorized},
+		{"expired", "Bearer " + expired, http.StatusUnauthorized},
+		{"another secret", "Bearer " + other, http.StatusUnauthorized},
+		{"valid", "Bearer " + valid, http.StatusOK},
+		{"valid, lowercase scheme", "bearer " + valid, http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			headers := []string{}
+			if tc.header != "" {
+				headers = []string{"Authorization", tc.header}
+			}
+			response, body := send(t, h.handler, "GET", "/api/v1/items", "", headers...)
+			if response.Code != tc.status {
+				t.Fatalf("got %d %v, want %d", response.Code, body, tc.status)
+			}
+			if tc.status == http.StatusUnauthorized && (errorCode(body) != "unauthorized" || response.Header().Get("WWW-Authenticate") != "Bearer") {
+				t.Fatalf("got %v %v", body, response.Header())
+			}
+		})
+	}
+}
+
+func TestEveryItemRouteIsProtected(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	for _, route := range [][2]string{
+		{"POST", "/api/v1/items"}, {"GET", "/api/v1/items"},
+{%- if example == "crud" %}
+		{"GET", "/api/v1/items/1"}, {"PUT", "/api/v1/items/1"}, {"DELETE", "/api/v1/items/1"},
+{%- endif %}
+	} {
+		if response, _ := send(t, app, route[0], route[1], `{"name":"pen"}`); response.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s: got %d", route[0], route[1], response.Code)
+		}
+	}
+}
+
+func TestHealthReadyAndUnknownRoutesStayPublic(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	for uri, want := range map[string]int{"/health": http.StatusOK, "/ready": http.StatusOK, "/nope": http.StatusNotFound} {
+		if response, _ := send(t, app, "GET", uri, ""); response.Code != want {
+			t.Fatalf("%s: got %d, want %d", uri, response.Code, want)
+		}
+	}
+}
+
+func TestRefreshRotatesAndAReusedTokenRevokesTheFamily(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	register(t, app)
+	first := login(t, app)["refresh_token"].(string)
+
+	response, second := send(t, app, "POST", "/api/v1/auth/refresh", `{"refresh_token":"`+first+`"}`)
+	if response.Code != http.StatusOK || second["refresh_token"] == first || second["access_token"] == "" {
+		t.Fatalf("rotate: got %d %v", response.Code, second)
+	}
+	response, body := send(t, app, "POST", "/api/v1/auth/refresh", `{"refresh_token":"`+first+`"}`)
+	if response.Code != http.StatusUnauthorized || errorCode(body) != "unauthorized" {
+		t.Fatalf("reuse: got %d %v", response.Code, body)
+	}
+	response, _ = send(t, app, "POST", "/api/v1/auth/refresh", `{"refresh_token":"`+second["refresh_token"].(string)+`"}`)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("the rotated token must be revoked after a reuse: got %d", response.Code)
+	}
+}
+
+func TestRefreshRejectsAnUnknownToken(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	for _, body := range []string{`{"refresh_token":"nope"}`, `{"refresh_token":""}`, `{}`} {
+		if response, _ := send(t, app, "POST", "/api/v1/auth/refresh", body); response.Code != http.StatusUnauthorized {
+			t.Fatalf("%s: got %d", body, response.Code)
+		}
+	}
+}
+
+func TestLogoutRevokesTheRefreshToken(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	register(t, app)
+	refresh := login(t, app)["refresh_token"].(string)
+	body := `{"refresh_token":"` + refresh + `"}`
+	if response, _ := send(t, app, "POST", "/api/v1/auth/logout", body); response.Code != http.StatusNoContent {
+		t.Fatalf("logout: got %d", response.Code)
+	}
+	if response, _ := send(t, app, "POST", "/api/v1/auth/refresh", body); response.Code != http.StatusUnauthorized {
+		t.Fatalf("refresh after logout: got %d", response.Code)
+	}
+	if response, _ := send(t, app, "POST", "/api/v1/auth/logout", `{"refresh_token":"unknown"}`); response.Code != http.StatusNoContent {
+		t.Fatalf("logout must be idempotent: got %d", response.Code)
+	}
+}
+
+func TestAuthRoutesAreNotReachableWithTheWrongMethod(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	response, body := send(t, app, "GET", "/api/v1/auth/login", "")
+	if response.Code != http.StatusMethodNotAllowed || errorCode(body) != "method_not_allowed" {
+		t.Fatalf("got %d %v", response.Code, body)
+	}
+}

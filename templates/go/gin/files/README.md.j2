@@ -12,8 +12,15 @@ A REST API built with Gin, pgx and PostgreSQL, organized in Clean Architecture.
 ```bash
 createdb {{ database_name }}                  # or create the database any way you like
 cp .env.example .env             # then edit DATABASE_URL if needed
+{%- if auth == "jwt" %}
+openssl rand -base64 48            # put the output in .env as JWT_SECRET
+{%- endif %}
 go run ./cmd/server
 ```
+{%- if auth == "jwt" %}
+
+The server refuses to start until `JWT_SECRET` is set to at least 32 bytes.
+{%- endif %}
 
 Migrations are applied at startup. The server listens on `127.0.0.1:3000` unless `HOST` or `PORT` say otherwise.
 
@@ -25,6 +32,11 @@ Migrations are applied at startup. The server listens on `127.0.0.1:3000` unless
 | `HOST` | no | `127.0.0.1` |
 | `PORT` | no | `3000` |
 | `LOG_LEVEL` | no | `info` |
+{%- if auth == "jwt" %}
+| `JWT_SECRET` | yes | none, at least 32 bytes |
+| `JWT_TTL` | no | `15m`, above zero and at most `24h` |
+| `JWT_REFRESH_TTL` | no | `168h`, longer than `JWT_TTL` and at most `720h` |
+{%- endif %}
 
 ## Test
 
@@ -42,10 +54,20 @@ The integration tests create and drop their own temporary databases, so the user
 | `GET /health` | `200`, the process is up |
 | `GET /ready` | `200` if the database answers, otherwise `503` |
 | `POST /api/v1/items` | `201` with the new item |
+{%- if example == "crud" %}
 | `GET /api/v1/items?limit=20&offset=0` | list, `limit` 1 to 100 |
 | `GET /api/v1/items/{id}` | the item, or `404` |
 | `PUT /api/v1/items/{id}` | replaces `name` and `description` |
 | `DELETE /api/v1/items/{id}` | `204`, or `404` |
+{%- else %}
+| `GET /api/v1/items` | the first 100 items ordered by `id`, no query parameters |
+{%- endif %}
+{%- if auth == "jwt" %}
+| `POST /api/v1/auth/register` | `201` with `id` and `email`, `409` if the email is taken |
+| `POST /api/v1/auth/login` | `200` with an access token and a refresh token, `401` otherwise |
+| `POST /api/v1/auth/refresh` | `200` with a new pair, `401` if the refresh token is unknown, used, revoked or expired |
+| `POST /api/v1/auth/logout` | `204`, revokes the refresh token |
+{%- endif %}
 
 ```bash
 curl -X POST localhost:3000/api/v1/items \
@@ -54,6 +76,49 @@ curl -X POST localhost:3000/api/v1/items \
 ```
 
 Errors always look like `{"error":{"code":"not_found","message":"item not found"}}`.
+{%- if example != "crud" %}
+
+This is the minimal example: a connector plus one resource with `POST` and a list. Routes with an `{id}` answer `404`. For `GET`, `PUT`, `DELETE` and paging, generate with `sany create --example crud`, or add them by following the steps below.
+{%- endif %}
+{%- if auth == "jwt" %}
+
+## Authentication
+
+Every `/api/v1/items` route needs `Authorization: Bearer <access token>`. `/health`, `/ready` and the auth routes are public.
+
+```bash
+curl -X POST localhost:3000/api/v1/auth/register \
+  -H 'content-type: application/json' \
+  -d '{"email":"ann@example.com","password":"correct horse"}'
+
+curl -X POST localhost:3000/api/v1/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"ann@example.com","password":"correct horse"}'
+
+curl localhost:3000/api/v1/items -H "Authorization: Bearer $ACCESS_TOKEN"
+
+curl -X POST localhost:3000/api/v1/auth/refresh \
+  -H 'content-type: application/json' \
+  -d '{"refresh_token":"'"$REFRESH_TOKEN"'"}'
+```
+
+How it works:
+
+- Passwords are 8 to 72 bytes and stored as bcrypt hashes (cost 12). Emails are lowercased.
+- The access token is a JWT signed with HS256. It carries the user id and an expiry, and nothing else. The server accepts no other algorithm.
+- The refresh token is a random value. Only its SHA-256 hash is stored. Each refresh token works once: refreshing returns a new pair and revokes the old token. Presenting a token that was already used revokes every refresh token of that user, because it means a copy leaked.
+- Login answers the same way for a wrong password and an unknown email.
+- A rejected access token gets one generic `401`. The reason goes to the debug log.
+
+Not included, add them before you go to production:
+
+- Rate limiting or lockout. Login and register can be tried without limit, and each try costs a bcrypt hash. Put a limiter in front of the service.
+- Cleanup of expired rows in `refresh_tokens`. Delete rows where `expires_at` is in the past on a schedule.
+- Roles, and item ownership. Every signed-in user sees every item.
+- Email verification and password reset.
+- Revoking an access token before it expires. Keep `JWT_TTL` short.
+- Rotating `JWT_SECRET`. Changing it signs every user out.
+{%- endif %}
 
 ## Layout
 
@@ -61,7 +126,7 @@ Errors always look like `{"error":{"code":"not_found","message":"item not found"
 |---|---|---|
 | `internal/domain` | entities, rules, the repository interfaces | the standard library only |
 | `internal/application` | use cases | `domain` |
-| `internal/infrastructure` | pgx repository, migration runner | `domain` |
+| `internal/infrastructure` | pgx repository, migration runner{{ ', password hashing, tokens' if auth == "jwt" else '' }} | `domain` |
 | `internal/delivery` | HTTP routes, handlers, error mapping | `application`, `domain` |
 | `cmd/server` | wires the layers together | everything |
 

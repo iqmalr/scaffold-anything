@@ -31,7 +31,7 @@ dimensions:
     crud: { status: supported }
   auth:
     none: { status: supported, default: true }
-    jwt: { status: planned }
+    jwt: { status: supported }
   delivery:
     docker: { status: planned }
     compose: { status: planned }
@@ -93,4 +93,32 @@ combinations:
       stack.data_access: pgx
       example: crud
       auth: none
+      delivery: []
+  - id: go-gin-postgres-pgx-clean-minimal-jwt
+    template: go/gin
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      example: minimal
+      auth: jwt
+      delivery: []
+  - id: go-gin-postgres-pgx-clean-crud-jwt
+    template: go/gin
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      example: crud
+      auth: jwt
       delivery: []
