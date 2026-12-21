@@ -171,7 +171,7 @@ fn rejected_inputs_exit_2_with_their_message() {
         ),
         (
             &["validate", "demo", "--language-version", "banana"],
-            r#"stack.language_version: "banana" is not `latest` or a MAJOR.MINOR version such as 1.94"#,
+            r#"stack.language_version: "banana" is not `latest` or a MAJOR or MAJOR.MINOR version such as 1.94"#,
         ),
         (
             &["validate", "demo", "--project-type", "web"],

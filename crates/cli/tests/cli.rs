@@ -51,6 +51,13 @@ fn language_version_below_minimum_is_rejected() {
 }
 
 #[test]
+fn bare_major_language_version_is_below_minimum() {
+    let (code, _, stderr) = sany(&["validate", "my-api", "--language-version", "1"]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("below the minimum 1.94"), "{stderr}");
+}
+
+#[test]
 fn go_has_its_own_defaults_and_minimum() {
     let (code, stdout, _) = sany(&["validate", "my-api", "--language", "go", "--json"]);
     assert_eq!(code, 0);
