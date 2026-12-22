@@ -1,0 +1,9 @@
+id: source
+version: 0.1.0
+schema_version: "1"
+language_min_version: "1"
+files:
+  - path: plain.txt
+  - path: run.sh
+    source: scripts-run
+    executable: true

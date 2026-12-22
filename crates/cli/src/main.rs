@@ -131,7 +131,8 @@ fn manifest_file(config: &Config) -> Result<File, Failure> {
     let body = serde_norway::to_string(config).map_err(|e| Failure::Io(e.to_string()))?;
     Ok(File {
         path: "sany.yaml".to_string(),
-        content: format!("# template: {}@{version}\n{body}", config.template),
+        content: format!("# template: {}@{version}\n{body}", config.template).into_bytes(),
+        executable: false,
     })
 }
 

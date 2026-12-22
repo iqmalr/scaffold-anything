@@ -171,7 +171,7 @@ fn create_writes_the_project_and_matches_generate() {
     let raw = sany_core::parse("project_name: my-api").unwrap();
     let files = sany_core::generate(&sany_core::resolve(raw).unwrap()).unwrap();
     for file in files {
-        let written = fs::read_to_string(dir.join("my-api").join(&file.path)).unwrap();
+        let written = fs::read(dir.join("my-api").join(&file.path)).unwrap();
         assert_eq!(written, file.content, "{}", file.path);
     }
     fs::remove_dir_all(&dir).unwrap();

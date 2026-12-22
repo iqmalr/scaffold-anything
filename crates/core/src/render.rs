@@ -10,7 +10,8 @@ use crate::error::Error;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct File {
     pub path: String,
-    pub content: String,
+    pub content: Vec<u8>,
+    pub executable: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -27,7 +28,19 @@ pub(crate) struct Manifest {
 #[serde(deny_unknown_fields)]
 pub(crate) struct FileEntry {
     pub path: String,
+    pub source: Option<String>,
+    #[serde(default)]
+    pub executable: bool,
+    #[serde(default)]
+    pub binary: bool,
     pub when: Option<String>,
+}
+
+impl FileEntry {
+    fn source_path(&self, template: &str) -> String {
+        let source = self.source.as_ref().unwrap_or(&self.path);
+        format!("{template}/files/{source}.j2")
+    }
 }
 
 pub(crate) fn manifest(dir: &Dir, template: &str) -> Result<Manifest, Error> {
@@ -87,10 +100,13 @@ pub(crate) fn render(dir: &Dir, config: &Config) -> Result<Vec<File>, Error> {
 
     let mut files = Vec::new();
     for entry in &manifest.files {
-        if !is_safe_path(&entry.path) {
+        let path = env
+            .render_str(&entry.path, &vars)
+            .map_err(|e| Error::template(template, format!("path {}: {e}", entry.path)))?;
+        if !is_safe_path(&path) {
             return Err(Error::template(
                 template,
-                format!("unsafe output path `{}`", entry.path),
+                format!("unsafe output path `{path}`"),
             ));
         }
         if let Some(when) = &entry.when {
@@ -104,20 +120,25 @@ pub(crate) fn render(dir: &Dir, config: &Config) -> Result<Vec<File>, Error> {
                 continue;
             }
         }
-        let source_path = format!("{template}/files/{}.j2", entry.path);
+        let source_path = entry.source_path(template);
         let source = dir
             .get_file(&source_path)
-            .and_then(|f| f.contents_utf8())
-            .ok_or_else(|| {
-                Error::template(template, format!("{source_path} is missing or not UTF-8"))
-            })?;
-        let source = source.replace("\r\n", "\n");
-        let content = env
-            .render_named_str(&source_path, &source, &vars)
-            .map_err(|e| Error::template(template, format!("{source_path}: {e}")))?;
+            .map(|f| f.contents())
+            .ok_or_else(|| Error::template(template, format!("{source_path} is missing")))?;
+        let content = if entry.binary || !has_template_syntax(source) {
+            source.to_vec()
+        } else {
+            let text = std::str::from_utf8(source)
+                .map_err(|_| Error::template(template, format!("{source_path} is not UTF-8")))?
+                .replace("\r\n", "\n");
+            env.render_named_str(&source_path, &text, &vars)
+                .map_err(|e| Error::template(template, format!("{source_path}: {e}")))?
+                .into_bytes()
+        };
         files.push(File {
-            path: entry.path.clone(),
+            path,
             content,
+            executable: entry.executable,
         });
     }
 
@@ -129,6 +150,12 @@ pub(crate) fn render(dir: &Dir, config: &Config) -> Result<Vec<File>, Error> {
         ));
     }
     Ok(files)
+}
+
+fn has_template_syntax(source: &[u8]) -> bool {
+    source
+        .windows(2)
+        .any(|w| matches!(w, b"{{" | b"{%" | b"{#"))
 }
 
 pub(crate) fn is_safe_path(path: &str) -> bool {
@@ -152,6 +179,10 @@ mod tests {
 
     fn config(text: &str) -> Config {
         resolve(parse(text).unwrap()).unwrap()
+    }
+
+    fn text(file: &File) -> String {
+        String::from_utf8(file.content.clone()).unwrap()
     }
 
     fn paths(files: &[File]) -> Vec<&str> {
@@ -190,6 +221,54 @@ mod tests {
     }
 
     #[test]
+    fn manifest_entry_takes_a_source_and_an_executable_flag() {
+        static FIXTURE: Dir = include_dir!("$CARGO_MANIFEST_DIR/tests/fixtures/entry");
+        let mut c = config("project_name: a");
+        c.template = "source".into();
+        assert_eq!(
+            render(&FIXTURE, &c).unwrap(),
+            [
+                File {
+                    path: "plain.txt".into(),
+                    content: b"a\n".to_vec(),
+                    executable: false,
+                },
+                File {
+                    path: "run.sh".into(),
+                    content: b"a\n".to_vec(),
+                    executable: true,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn output_path_is_rendered_before_the_safety_check() {
+        static FIXTURE: Dir = include_dir!("$CARGO_MANIFEST_DIR/tests/fixtures/entry");
+        let mut c = config("project_name: a");
+        c.template = "rendered".into();
+        assert_eq!(paths(&render(&FIXTURE, &c).unwrap()), ["src/a/main.txt"]);
+
+        c.project_name = "..".into();
+        let err = render(&FIXTURE, &c).unwrap_err().to_string();
+        assert!(
+            err.contains("unsafe output path `src/../main.txt`"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn binary_and_plain_files_are_copied_byte_for_byte() {
+        static FIXTURE: Dir = include_dir!("$CARGO_MANIFEST_DIR/tests/fixtures/entry");
+        let mut c = config("project_name: a");
+        c.template = "bytes".into();
+        let files = render(&FIXTURE, &c).unwrap();
+        assert_eq!(paths(&files), ["plain.bat", "wrapper.jar"]);
+        assert_eq!(files[0].content, b"echo {x}\r\n");
+        assert_eq!(files[1].content, b"\xff\x00{{ nope\r\n");
+    }
+
+    #[test]
     fn output_is_sorted_and_deterministic() {
         let c = config("project_name: payment-service");
         let first = generate(&c).unwrap();
@@ -212,14 +291,15 @@ mod tests {
                 "project_name: payment-service\nstack:\n  language: {language}"
             ));
             for file in generate(&c).unwrap() {
-                assert!(!file.content.contains('\r'), "{} has CR", file.path);
+                let content = text(&file);
+                assert!(!content.contains('\r'), "{} has CR", file.path);
                 assert!(
-                    !file.content.contains("{{") && !file.content.contains("{%"),
+                    !content.contains("{{") && !content.contains("{%"),
                     "{} has template syntax",
                     file.path
                 );
                 assert!(
-                    file.content.ends_with('\n'),
+                    content.ends_with('\n'),
                     "{} lacks a final newline",
                     file.path
                 );
@@ -233,7 +313,7 @@ mod tests {
             "project_name: payment-service\nstack:\n  database_name: payments",
         ))
         .unwrap();
-        let get = |p: &str| files.iter().find(|f| f.path == p).unwrap().content.clone();
+        let get = |p: &str| text(files.iter().find(|f| f.path == p).unwrap());
         assert!(get("Cargo.toml").contains("name = \"payment-service\""));
         assert!(get("Cargo.toml").contains("rust-version = \"1.94\""));
         assert!(get("Cargo.lock").contains("name = \"payment-service\""));
@@ -249,7 +329,7 @@ mod tests {
             "project_name: payment-service\nstack:\n  language: go\n  database_name: payments",
         ))
         .unwrap();
-        let get = |p: &str| files.iter().find(|f| f.path == p).unwrap().content.clone();
+        let get = |p: &str| text(files.iter().find(|f| f.path == p).unwrap());
         assert!(get("go.mod").starts_with("module payment-service\n\ngo 1.25.0\n"));
         assert!(get("cmd/server/main.go").contains("\"payment-service/internal/delivery\""));
         assert!(get("tests/architecture_test.go").contains("const module = \"payment-service\""));
@@ -260,8 +340,7 @@ mod tests {
 
     #[test]
     fn the_rust_minimal_example_leaves_out_the_id_routes() {
-        let get =
-            |files: &[File], p: &str| files.iter().find(|f| f.path == p).unwrap().content.clone();
+        let get = |files: &[File], p: &str| text(files.iter().find(|f| f.path == p).unwrap());
         let minimal = generate(&config("project_name: a")).unwrap();
         let crud = generate(&config("project_name: a\nexample: crud")).unwrap();
         assert!(!get(&minimal, "src/delivery/router.rs").contains("{id}"));
@@ -274,8 +353,7 @@ mod tests {
 
     #[test]
     fn the_go_minimal_example_leaves_out_the_id_routes() {
-        let get =
-            |files: &[File], p: &str| files.iter().find(|f| f.path == p).unwrap().content.clone();
+        let get = |files: &[File], p: &str| text(files.iter().find(|f| f.path == p).unwrap());
         let minimal = generate(&config("project_name: a\nstack:\n  language: go")).unwrap();
         let crud = generate(&config(
             "project_name: a\nexample: crud\nstack:\n  language: go",
@@ -305,18 +383,11 @@ mod tests {
             assert!(!paths(&plain).contains(&path), "{path}");
             assert!(paths(&jwt).contains(&path), "{path}");
         }
-        let get = |p: &str| jwt.iter().find(|f| f.path == p).unwrap().content.clone();
+        let get = |p: &str| text(jwt.iter().find(|f| f.path == p).unwrap());
         assert!(get("go.mod").contains("github.com/golang-jwt/jwt/v5"));
         assert!(!get("go.mod").contains("golang.org/x/crypto v0.48.0 // indirect"));
         assert!(get(".env.example").contains("\nJWT_SECRET=\n"));
-        let go_mod = |files: &[File]| {
-            files
-                .iter()
-                .find(|f| f.path == "go.mod")
-                .unwrap()
-                .content
-                .clone()
-        };
+        let go_mod = |files: &[File]| text(files.iter().find(|f| f.path == "go.mod").unwrap());
         assert!(!go_mod(&plain).contains("jwt"));
     }
 
@@ -327,7 +398,7 @@ mod tests {
         ))
         .unwrap();
         let go_mod = files.iter().find(|f| f.path == "go.mod").unwrap();
-        assert!(go_mod.content.contains("\ngo 1.26.0\n"));
+        assert!(text(go_mod).contains("\ngo 1.26.0\n"));
     }
 
     #[test]
@@ -344,11 +415,11 @@ mod tests {
             .find(|f| f.path == "rust-toolchain.toml")
             .unwrap();
         assert_eq!(
-            file.content,
+            text(file),
             "[toolchain]\nchannel = \"1.96\"\ncomponents = [\"rustfmt\", \"clippy\"]\n"
         );
         let cargo = pinned.iter().find(|f| f.path == "Cargo.toml").unwrap();
-        assert!(cargo.content.contains("rust-version = \"1.94\""));
+        assert!(text(cargo).contains("rust-version = \"1.94\""));
     }
 
     #[test]
@@ -368,7 +439,7 @@ mod tests {
             let listed: BTreeSet<String> = manifest
                 .files
                 .iter()
-                .map(|f| format!("{}/files/{}.j2", combo.template, f.path))
+                .map(|f| f.source_path(&combo.template))
                 .collect();
             let mut on_disk = BTreeSet::new();
             collect(
