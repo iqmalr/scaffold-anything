@@ -70,7 +70,7 @@ fn choose(raw: &RawConfig, field: &str) -> Result<Vec<String>, Failure> {
     let options = sany_core::options(raw, field).map_err(|e| Failure::Io(e.to_string()))?;
     if options.free_input {
         let minimum = options.choices.last().map_or("", |c| c.value.as_str());
-        let help = format!("latest, or MAJOR.MINOR from {minimum}");
+        let help = format!("latest, or MAJOR or MAJOR.MINOR from {minimum}");
         return text_with_help(raw, field, "latest", &help).map(|v| vec![v]);
     }
     let selectable: Vec<String> = options

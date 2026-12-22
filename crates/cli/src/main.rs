@@ -131,7 +131,8 @@ fn manifest_file(config: &Config) -> Result<File, Failure> {
     let body = serde_norway::to_string(config).map_err(|e| Failure::Io(e.to_string()))?;
     Ok(File {
         path: "sany.yaml".to_string(),
-        content: format!("# template: {}@{version}\n{body}", config.template),
+        content: format!("# template: {}@{version}\n{body}", config.template).into_bytes(),
+        executable: false,
     })
 }
 
@@ -169,8 +170,26 @@ fn write_files(target: &Path, files: &[File]) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        fs::write(path, &file.content)?;
+        fs::write(&path, &file.content)?;
+        if file.executable {
+            make_executable(&path)?;
+        }
     }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn make_executable(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut permissions = fs::metadata(path)?.permissions();
+    let mode = permissions.mode();
+    permissions.set_mode(mode | (mode & 0o444) >> 2);
+    fs::set_permissions(path, permissions)
+}
+
+#[cfg(not(unix))]
+fn make_executable(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
@@ -194,5 +213,27 @@ fn list() {
             })
             .collect();
         println!("{}\t{}", combination.id, values.join(" "));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    #[test]
+    fn only_executable_files_get_the_executable_bit() {
+        let dir = std::env::temp_dir().join(format!("sany-exec-{}", std::process::id()));
+        let files = [("run.sh", true), ("plain.txt", false)].map(|(path, executable)| File {
+            path: path.to_string(),
+            content: b"x".to_vec(),
+            executable,
+        });
+        write_files(&dir, &files).unwrap();
+        let mode = |p: &str| fs::metadata(dir.join(p)).unwrap().permissions().mode();
+        assert_ne!(mode("run.sh") & 0o100, 0);
+        assert_eq!(mode("plain.txt") & 0o111, 0);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

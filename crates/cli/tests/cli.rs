@@ -51,6 +51,13 @@ fn language_version_below_minimum_is_rejected() {
 }
 
 #[test]
+fn bare_major_language_version_is_below_minimum() {
+    let (code, _, stderr) = sany(&["validate", "my-api", "--language-version", "1"]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("below the minimum 1.94"), "{stderr}");
+}
+
+#[test]
 fn go_has_its_own_defaults_and_minimum() {
     let (code, stdout, _) = sany(&["validate", "my-api", "--language", "go", "--json"]);
     assert_eq!(code, 0);
@@ -164,7 +171,7 @@ fn create_writes_the_project_and_matches_generate() {
     let raw = sany_core::parse("project_name: my-api").unwrap();
     let files = sany_core::generate(&sany_core::resolve(raw).unwrap()).unwrap();
     for file in files {
-        let written = fs::read_to_string(dir.join("my-api").join(&file.path)).unwrap();
+        let written = fs::read(dir.join("my-api").join(&file.path)).unwrap();
         assert_eq!(written, file.content, "{}", file.path);
     }
     fs::remove_dir_all(&dir).unwrap();

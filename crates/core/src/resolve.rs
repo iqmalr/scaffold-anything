@@ -134,7 +134,7 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
         issues.push(Issue::new(
             "stack.language_version",
             Code::InvalidFormat,
-            format!("\"{language_version}\" is not `latest` or a MAJOR.MINOR version such as 1.94"),
+            format!("\"{language_version}\" is not `latest` or a MAJOR or MAJOR.MINOR version such as 1.94"),
         ));
     }
 
@@ -321,7 +321,7 @@ fn database_name_problem(name: &str) -> Option<String> {
 }
 
 pub(crate) fn parse_version(v: &str) -> Option<(u32, u32)> {
-    let (major, minor) = v.split_once('.')?;
+    let (major, minor) = v.split_once('.').unwrap_or((v, "0"));
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     (digits(major) && digits(minor)).then_some(())?;
     Some((major.parse().ok()?, minor.parse().ok()?))
@@ -603,7 +603,10 @@ mod tests {
         assert_eq!(low[0].code, Code::BelowMinimum);
         assert_eq!(low[0].allowed, ["1.94"]);
         assert_eq!(with("1.9").unwrap_err()[0].code, Code::BelowMinimum);
-        for bad in ["stable", "1", "1.94.1", "v1.94", "1.x", ""] {
+        assert_eq!(with("1").unwrap_err()[0].code, Code::BelowMinimum);
+        assert_eq!(go("1").unwrap_err()[0].code, Code::BelowMinimum);
+        assert!(with("2").is_ok());
+        for bad in ["stable", "1.94.1", "v1.94", "1.x", "1.", ""] {
             assert_eq!(
                 with(bad).unwrap_err()[0].code,
                 Code::InvalidFormat,
@@ -617,5 +620,16 @@ mod tests {
         assert!(parse_version("1.100") > parse_version("1.94"));
         assert!(parse_version("1.9") < parse_version("1.94"));
         assert_eq!(parse_version("1.94.1"), None);
+    }
+
+    #[test]
+    fn parse_version_reads_a_bare_major_as_major_dot_zero() {
+        assert_eq!(parse_version("21"), Some((21, 0)));
+        assert_eq!(parse_version("1"), Some((1, 0)));
+        assert!(parse_version("1") < parse_version("1.94"));
+        assert_eq!(parse_version("1."), None);
+        assert_eq!(parse_version(".5"), None);
+        assert_eq!(parse_version(""), None);
+        assert_eq!(parse_version("banana"), None);
     }
 }
