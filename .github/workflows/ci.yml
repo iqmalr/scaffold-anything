@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
   schedule:
     # Weekly run catches breakage from outside the repo: yanked crates, new toolchain lints.
     - cron: "0 3 * * 1"
