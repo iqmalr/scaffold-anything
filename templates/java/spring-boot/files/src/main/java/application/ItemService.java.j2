@@ -1,0 +1,59 @@
+package {{ package_name }}.application;
+
+import {{ package_name }}.domain.Item;
+import {{ package_name }}.domain.ItemRepository;
+import {{ package_name }}.domain.NewItem;
+{%- if example == "crud" %}
+import {{ package_name }}.domain.NotFoundException;
+import {{ package_name }}.domain.ValidationException;
+{%- endif %}
+import java.util.List;
+
+public class ItemService {
+{%- if example == "crud" %}
+  public static final long DEFAULT_LIMIT = 20;
+  public static final long MAX_LIMIT = 100;
+{%- else %}
+  public static final long LIST_LIMIT = 100;
+{%- endif %}
+
+  private final ItemRepository repository;
+
+  public ItemService(ItemRepository repository) {
+    this.repository = repository;
+  }
+
+  public Item create(NewItem item) {
+    return repository.create(item.validated());
+  }
+{%- if example == "crud" %}
+
+  public List<Item> list(Long limit, Long offset) {
+    long size = limit == null ? DEFAULT_LIMIT : limit;
+    long skip = offset == null ? 0 : offset;
+    if (size < 1 || size > MAX_LIMIT || skip < 0) {
+      throw new ValidationException("limit must be 1 to 100 and offset must not be negative");
+    }
+    return repository.list(size, skip);
+  }
+
+  public Item get(long id) {
+    return repository.get(id).orElseThrow(NotFoundException::new);
+  }
+
+  public Item replace(long id, NewItem item) {
+    return repository.replace(id, item.validated()).orElseThrow(NotFoundException::new);
+  }
+
+  public void delete(long id) {
+    if (!repository.delete(id)) {
+      throw new NotFoundException();
+    }
+  }
+{%- else %}
+
+  public List<Item> list() {
+    return repository.list(LIST_LIMIT, 0);
+  }
+{%- endif %}
+}

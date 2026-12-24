@@ -1,0 +1,39 @@
+package {{ package_name }}.application;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import {{ package_name }}.domain.NewItem;
+{%- if example == "crud" %}
+import {{ package_name }}.domain.NotFoundException;
+{%- endif %}
+import {{ package_name }}.domain.ValidationException;
+import {{ package_name }}.testsupport.InMemoryItemRepository;
+import org.junit.jupiter.api.Test;
+
+class ItemServiceTest {
+  private final ItemService service = new ItemService(new InMemoryItemRepository());
+
+  @Test
+  void storesOnlyValidItems() {
+    assertThrows(ValidationException.class, () -> service.create(new NewItem("", null)));
+    var created = service.create(new NewItem(" pen ", null));
+    assertEquals("pen", created.name());
+{%- if example == "crud" %}
+    assertEquals(1, service.list(null, null).size());
+{%- else %}
+    assertEquals(1, service.list().size());
+{%- endif %}
+  }
+{%- if example == "crud" %}
+
+  @Test
+  void checksPagingAndMissingItems() {
+    assertThrows(ValidationException.class, () -> service.list(0L, null));
+    assertThrows(ValidationException.class, () -> service.list(101L, null));
+    assertThrows(ValidationException.class, () -> service.list(null, -1L));
+    assertThrows(NotFoundException.class, () -> service.get(9));
+    assertThrows(NotFoundException.class, () -> service.delete(9));
+  }
+{%- endif %}
+}

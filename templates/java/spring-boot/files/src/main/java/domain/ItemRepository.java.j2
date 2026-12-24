@@ -1,0 +1,20 @@
+package {{ package_name }}.domain;
+
+import java.util.List;
+{%- if example == "crud" %}
+import java.util.Optional;
+{%- endif %}
+
+public interface ItemRepository {
+  Item create(NewItem item);
+
+  List<Item> list(long limit, long offset);
+{%- if example == "crud" %}
+
+  Optional<Item> get(long id);
+
+  Optional<Item> replace(long id, NewItem item);
+
+  boolean delete(long id);
+{%- endif %}
+}

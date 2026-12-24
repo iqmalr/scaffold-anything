@@ -1,0 +1,28 @@
+package {{ package_name }}.domain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
+
+class NewItemTest {
+  @Test
+  void trimsTheName() {
+    assertEquals("pen", new NewItem("  pen ", null).validated().name());
+  }
+
+  @Test
+  void countsCharactersNotBytes() {
+    new NewItem("\u540d".repeat(NewItem.NAME_MAX), null).validated();
+    var tooLong = new NewItem("a".repeat(NewItem.NAME_MAX + 1), null);
+    assertThrows(ValidationException.class, tooLong::validated);
+  }
+
+  @Test
+  void rejectsABlankNameAndALongDescription() {
+    assertThrows(ValidationException.class, () -> new NewItem("  ", null).validated());
+    assertThrows(ValidationException.class, () -> new NewItem(null, null).validated());
+    var long1001 = new NewItem("a", "d".repeat(NewItem.DESCRIPTION_MAX + 1));
+    assertThrows(ValidationException.class, long1001::validated);
+  }
+}

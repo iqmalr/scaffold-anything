@@ -1,0 +1,65 @@
+package {{ package_name }}.delivery;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import {{ package_name }}.application.ItemService;
+import {{ package_name }}.testsupport.InMemoryItemRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(ItemController.class)
+@Import(ItemControllerTest.Wiring.class)
+class ItemControllerTest {
+  @TestConfiguration
+  static class Wiring {
+    @Bean
+    ItemService itemService() {
+      return new ItemService(new InMemoryItemRepository());
+    }
+  }
+
+  @Autowired private MockMvc mvc;
+
+  @Test
+  void createsAnItem() throws Exception {
+    mvc.perform(json("{\"name\":\"pen\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.name").value("pen"));
+  }
+
+  @Test
+  void reportsBadInput() throws Exception {
+    mvc.perform(json("{\"name\":\"\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    for (var body : new String[] {"{\"name\":\"a\",\"extra\":1}", "{\"name\":1}", "nope", ""}) {
+      mvc.perform(json(body))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("invalid_request"));
+    }
+  }
+
+  @Test
+  void answersUnknownRoutesAndMethodsWithTheErrorBody() throws Exception {
+    mvc.perform(get("/nope"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error.code").value("not_found"));
+    mvc.perform(patch("/api/v1/items"))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(jsonPath("$.error.code").value("method_not_allowed"));
+  }
+
+  private static org.springframework.test.web.servlet.RequestBuilder json(String body) {
+    return post("/api/v1/items").contentType(MediaType.APPLICATION_JSON).content(body);
+  }
+}

@@ -1,5 +1,5 @@
 stop "$a" TERM
-ok H26 "$exit_code" 0
+ok H26 "$exit_code" "$term_exit"
 launch "$work/a.log" "$port"
 a=$last
 ready "$a" "$port" || { cat "$work/a.log"; fail H25 "server did not restart"; exit 1; }
@@ -7,9 +7,9 @@ req GET /api/v1/items; ok H25 "$(grep -o '"id"' <<<"$body" | wc -l | tr -d ' ')"
 lacks H25 "$(cat "$work/a.log")" 'ERROR\|panicked'
 
 stop "$a" INT
-ok H27 "$exit_code" 0
+ok H27 "$exit_code" "$int_exit"
 stop "$b" TERM
-ok H28 "$exit_code" 0
+ok H28 "$exit_code" "$term_exit"
 
 launch "$work/a.log" "$port" HOST=0.0.0.0
 a=$last

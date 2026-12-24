@@ -132,6 +132,7 @@ mod tests {
             values(&o),
             [
                 ("go", Status::Supported, false),
+                ("java", Status::Supported, false),
                 ("rust", Status::Supported, true),
                 ("typescript", Status::Planned, false)
             ]
@@ -160,7 +161,8 @@ mod tests {
             [
                 ("latest", Status::Supported, true),
                 ("1.25", Status::Supported, false),
-                ("1.94", Status::Supported, false)
+                ("1.94", Status::Supported, false),
+                ("21", Status::Supported, false)
             ]
         );
         assert!(o.free_input);

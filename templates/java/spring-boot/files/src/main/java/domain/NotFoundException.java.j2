@@ -1,0 +1,7 @@
+package {{ package_name }}.domain;
+
+public class NotFoundException extends RuntimeException {
+  public NotFoundException() {
+    super("item not found");
+  }
+}

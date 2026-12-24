@@ -1,0 +1,16 @@
+package {{ package_name }};
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class Application {
+  public static void main(String[] args) {
+    var port = System.getenv("PORT");
+    if (port != null && !port.matches("[0-9]{1,5}")) {
+      System.err.println("PORT must be a number");
+      System.exit(1);
+    }
+    SpringApplication.run(Application.class, args);
+  }
+}

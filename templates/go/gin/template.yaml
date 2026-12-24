@@ -1,5 +1,5 @@
 id: go/gin
-version: 0.3.0
+version: 0.3.1
 schema_version: "1"
 language_min_version: "1.25"   # lowest toolchain CI proves; also the go directive in go.mod unless a version is chosen
 files:

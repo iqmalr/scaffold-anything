@@ -1,0 +1,99 @@
+id: java/spring-boot
+version: 0.1.0
+schema_version: "1"
+language_min_version: "21"
+files:
+  - path: mvnw
+    when: build_tool == "maven"
+    executable: true
+    binary: true
+  - path: mvnw.cmd
+    when: build_tool == "maven"
+    binary: true
+  - path: .mvn/wrapper/maven-wrapper.properties
+    when: build_tool == "maven"
+    binary: true
+  - path: gradlew
+    when: build_tool == "gradle"
+    executable: true
+    binary: true
+  - path: gradlew.bat
+    when: build_tool == "gradle"
+    binary: true
+  - path: gradle/wrapper/gradle-wrapper.jar
+    when: build_tool == "gradle"
+    binary: true
+  - path: gradle/wrapper/gradle-wrapper.properties
+    when: build_tool == "gradle"
+    binary: true
+  - path: .gitattributes
+  - path: .gitignore
+  - path: .env.example
+  - path: pom.xml
+    when: build_tool == "maven"
+  - path: settings.gradle.kts
+    when: build_tool == "gradle"
+  - path: build.gradle.kts
+    when: build_tool == "gradle"
+  - path: src/main/resources/application.properties
+  - path: src/main/resources/db/migration/V1__create_items.sql
+  - path: "src/main/java/{{ package_path }}/Application.java"
+    source: src/main/java/Application.java
+  - path: "src/main/java/{{ package_path }}/delivery/StrictStrings.java"
+    source: src/main/java/delivery/StrictStrings.java
+  - path: "src/main/java/{{ package_path }}/domain/Item.java"
+    source: src/main/java/domain/Item.java
+  - path: "src/main/java/{{ package_path }}/domain/NewItem.java"
+    source: src/main/java/domain/NewItem.java
+  - path: "src/main/java/{{ package_path }}/domain/ItemRepository.java"
+    source: src/main/java/domain/ItemRepository.java
+  - path: "src/main/java/{{ package_path }}/domain/Readiness.java"
+    source: src/main/java/domain/Readiness.java
+  - path: "src/main/java/{{ package_path }}/domain/ValidationException.java"
+    source: src/main/java/domain/ValidationException.java
+  - path: "src/main/java/{{ package_path }}/domain/NotFoundException.java"
+    source: src/main/java/domain/NotFoundException.java
+  - path: "src/main/java/{{ package_path }}/application/ItemService.java"
+    source: src/main/java/application/ItemService.java
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/JdbcItemRepository.java"
+    source: src/main/java/infrastructure/persistence/JdbcItemRepository.java
+    when: data_access == "jdbc"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/ItemEntity.java"
+    source: src/main/java/infrastructure/persistence/ItemEntity.java
+    when: data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/ItemJpaRepository.java"
+    source: src/main/java/infrastructure/persistence/ItemJpaRepository.java
+    when: data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/JpaItemRepository.java"
+    source: src/main/java/infrastructure/persistence/JpaItemRepository.java
+    when: data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/delivery/ItemController.java"
+    source: src/main/java/delivery/ItemController.java
+  - path: "src/main/java/{{ package_path }}/delivery/InvalidRequestException.java"
+    source: src/main/java/delivery/InvalidRequestException.java
+    when: example == "crud"
+  - path: "src/main/java/{{ package_path }}/delivery/HealthController.java"
+    source: src/main/java/delivery/HealthController.java
+  - path: "src/main/java/{{ package_path }}/delivery/ErrorResponse.java"
+    source: src/main/java/delivery/ErrorResponse.java
+  - path: "src/main/java/{{ package_path }}/delivery/ApiExceptionHandler.java"
+    source: src/main/java/delivery/ApiExceptionHandler.java
+  - path: "src/main/java/{{ package_path }}/config/AppConfig.java"
+    source: src/main/java/config/AppConfig.java
+  - path: "src/main/java/{{ package_path }}/config/DatabaseUrl.java"
+    source: src/main/java/config/DatabaseUrl.java
+  - path: "src/test/java/{{ package_path }}/config/DatabaseUrlTest.java"
+    source: src/test/java/config/DatabaseUrlTest.java
+  - path: "src/test/java/{{ package_path }}/domain/NewItemTest.java"
+    source: src/test/java/domain/NewItemTest.java
+  - path: "src/test/java/{{ package_path }}/testsupport/InMemoryItemRepository.java"
+    source: src/test/java/testsupport/InMemoryItemRepository.java
+  - path: "src/test/java/{{ package_path }}/application/ItemServiceTest.java"
+    source: src/test/java/application/ItemServiceTest.java
+  - path: "src/test/java/{{ package_path }}/delivery/ItemControllerTest.java"
+    source: src/test/java/delivery/ItemControllerTest.java
+  - path: "src/test/java/{{ package_path }}/ArchitectureTest.java"
+    source: src/test/java/ArchitectureTest.java
+  - path: "src/test/java/{{ package_path }}/ItemApiIntegrationTest.java"
+    source: src/test/java/ItemApiIntegrationTest.java
+  - path: README.md

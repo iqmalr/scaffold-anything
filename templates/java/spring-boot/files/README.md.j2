@@ -1,0 +1,95 @@
+# {{ project_name }}
+
+A REST API built with Spring Boot, {{ "Spring Data JPA" if data_access == "jpa" else "Spring JdbcClient" }} and PostgreSQL, organized in Clean Architecture.
+
+## Prerequisites
+
+- JDK {% if language_version == "latest" %}{{ language_min_version }}{% else %}{{ language_version }}{% endif %} or newer
+- A reachable PostgreSQL server
+- Network access on the first build, the wrapper downloads {{ "Gradle" if build_tool == "gradle" else "Maven" }}
+
+## Run
+
+```bash
+createdb {{ database_name }}                  # or create the database any way you like
+cp .env.example .env             # then edit DATABASE_URL if needed
+{%- if build_tool == "gradle" %}
+./gradlew bootRun
+{%- else %}
+./mvnw spring-boot:run
+{%- endif %}
+```
+
+Migrations are applied at startup. The server listens on `127.0.0.1:3000` unless `HOST` or `PORT` say otherwise.
+
+The packaged application is `{% if build_tool == "gradle" %}build/libs{% else %}target{% endif %}/{{ project_name }}.jar`.
+
+## Configuration
+
+| Variable | Required | Default |
+|---|---|---|
+| `DATABASE_URL` | yes | none |
+| `HOST` | no | `127.0.0.1` |
+| `PORT` | no | `3000` |
+
+## Test and format
+
+```bash
+{%- if build_tool == "gradle" %}
+./gradlew test                                              # no database needed
+DATABASE_URL=postgres://... ./gradlew integrationTest       # tests against PostgreSQL
+./gradlew spotlessCheck                                     # spotlessApply fixes the format
+{%- else %}
+./mvnw test                                                 # no database needed
+DATABASE_URL=postgres://... ./mvnw -Pintegration test       # tests against PostgreSQL
+./mvnw spotless:check                                       # spotless:apply fixes the format
+{%- endif %}
+```
+
+## Endpoints
+
+| Method and path | Result |
+|---|---|
+| `GET /health` | `200`, the process is up |
+| `GET /ready` | `200` if the database answers, otherwise `503` |
+| `POST /api/v1/items` | `201` with the new item |
+{%- if example == "crud" %}
+| `GET /api/v1/items?limit=20&offset=0` | list, `limit` 1 to 100 |
+| `GET /api/v1/items/{id}` | the item, or `404` |
+| `PUT /api/v1/items/{id}` | replaces `name` and `description` |
+| `DELETE /api/v1/items/{id}` | `204`, or `404` |
+{%- else %}
+| `GET /api/v1/items` | the first 100 items ordered by `id`, no query parameters |
+{%- endif %}
+
+```bash
+curl -X POST localhost:3000/api/v1/items \
+  -H 'content-type: application/json' \
+  -d '{"name":"pen","description":"blue"}'
+```
+
+Errors always look like `{"error":{"code":"not_found","message":"item not found"}}`.
+{%- if example != "crud" %}
+
+This is the minimal example: a connector plus one resource with `POST` and a list. Routes with an `{id}` answer `404`. For `GET`, `PUT`, `DELETE` and paging, generate with `sany create --example crud`.
+{%- endif %}
+
+The JVM exits with code 143 after `SIGTERM`, also when the shutdown was graceful.
+
+## Not included
+
+- Authentication (`--auth jwt` is for Go only) and Spring Security.
+- Docker and Compose.
+- Actuator, DevTools, Lombok, Testcontainers, WAR packaging, GraalVM native image and Java modules.
+
+## Layout
+
+| Package | Holds | May depend on |
+|---|---|---|
+| `domain` | entities, rules, the repository interfaces | the JDK only |
+| `application` | use cases | `domain` |
+| `infrastructure.persistence` | database access | `domain` |
+| `delivery` | controllers and error mapping | `application`, `domain` |
+| `config` | wiring and `DATABASE_URL` | everything |
+
+`ArchitectureTest` fails if a package imports something it must not.

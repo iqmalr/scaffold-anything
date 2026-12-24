@@ -1,0 +1,22 @@
+package {{ package_name }}.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
+
+class DatabaseUrlTest {
+  @Test
+  void splitsCredentialsFromTheAddress() {
+    var url = DatabaseUrl.parse("postgres://app:p%40ss+word@db:6543/shop?sslmode=disable");
+    assertEquals("jdbc:postgresql://db:6543/shop?sslmode=disable", url.jdbcUrl());
+    assertEquals("app", url.user());
+    assertEquals("p@ss+word", url.password());
+  }
+
+  @Test
+  void rejectsAMissingOrForeignUrl() {
+    assertThrows(IllegalStateException.class, () -> DatabaseUrl.parse(""));
+    assertThrows(IllegalStateException.class, () -> DatabaseUrl.parse("mysql://a@b/c"));
+  }
+}

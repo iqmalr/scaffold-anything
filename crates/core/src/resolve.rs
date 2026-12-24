@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use crate::TEMPLATES;
-use crate::config::{Code, Config, Issue, LIST_DIMENSIONS, RawConfig, SCALAR_DIMENSIONS, Stack};
+use crate::config::{
+    Code, Config, DEFAULT_GROUP_ID, Issue, LIST_DIMENSIONS, RawConfig, SCALAR_DIMENSIONS, Stack,
+};
 use crate::options::options;
 use crate::registry::{Registry, Status, registry};
 use crate::render::manifest;
@@ -13,6 +15,62 @@ const RUST_KEYWORDS: [&str; 51] = [
     "ref", "return", "self", "static", "struct", "super", "trait", "true", "type", "unsafe", "use",
     "where", "while", "abstract", "become", "box", "do", "final", "gen", "macro", "override",
     "priv", "try", "typeof", "unsized", "virtual", "yield",
+];
+
+const JAVA_KEYWORDS: [&str; 53] = [
+    "abstract",
+    "assert",
+    "boolean",
+    "break",
+    "byte",
+    "case",
+    "catch",
+    "char",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extends",
+    "final",
+    "finally",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "implements",
+    "import",
+    "instanceof",
+    "int",
+    "interface",
+    "long",
+    "native",
+    "new",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "short",
+    "static",
+    "strictfp",
+    "super",
+    "switch",
+    "synchronized",
+    "this",
+    "throw",
+    "throws",
+    "transient",
+    "try",
+    "void",
+    "volatile",
+    "while",
+    "true",
+    "false",
+    "null",
 ];
 
 pub fn parse(text: &str) -> Result<RawConfig, Vec<Issue>> {
@@ -110,6 +168,7 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
     let framework = scalar("stack.framework", &mut issues);
     let database = scalar("stack.database", &mut issues);
     let data_access = scalar("stack.data_access", &mut issues);
+    let build_tool = scalar("stack.build_tool", &mut issues);
     let example = scalar("example", &mut issues);
     let auth = scalar("auth", &mut issues);
 
@@ -135,6 +194,39 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
             "stack.language_version",
             Code::InvalidFormat,
             format!("\"{language_version}\" is not `latest` or a MAJOR or MAJOR.MINOR version such as 1.94"),
+        ));
+    }
+
+    let java = language == "java";
+    if java && version_ok && language_version.contains('.') {
+        issues.push(Issue::new(
+            "stack.language_version",
+            Code::InvalidFormat,
+            format!("\"{language_version}\" is not a JDK major version such as 21"),
+        ));
+    }
+
+    let group_id = raw
+        .get("stack.group_id")
+        .and_then(|v| v.into_iter().next())
+        .or_else(|| java.then(|| DEFAULT_GROUP_ID.to_string()));
+    if let Some(group) = &group_id
+        && !group.split('.').all(is_package_segment)
+    {
+        issues.push(Issue::new(
+            "stack.group_id",
+            Code::InvalidFormat,
+            "must be dot-separated lowercase Java identifiers such as com.example",
+        ));
+    }
+    let package_segment = project_name.replace('-', "");
+    if java && JAVA_KEYWORDS.contains(&package_segment.as_str()) {
+        issues.push(Issue::new(
+            "project_name",
+            Code::InvalidFormat,
+            format!(
+                "\"{project_name}\" gives the Java keyword \"{package_segment}\" as a package name"
+            ),
         ));
     }
 
@@ -172,6 +264,8 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
             database,
             database_name,
             data_access,
+            build_tool,
+            group_id,
         },
         delivery,
         template: String::new(),
@@ -271,6 +365,7 @@ fn find_combination<'a>(
             "stack.framework" => BTreeSet::from([config.stack.framework.as_str()]),
             "stack.database" => BTreeSet::from([config.stack.database.as_str()]),
             "stack.data_access" => BTreeSet::from([config.stack.data_access.as_str()]),
+            "stack.build_tool" => BTreeSet::from([config.stack.build_tool.as_str()]),
             "example" => BTreeSet::from([config.example.as_str()]),
             "auth" => BTreeSet::from([config.auth.as_str()]),
             "communication" => config.communication.iter().map(String::as_str).collect(),
@@ -307,6 +402,16 @@ fn project_name_problem(name: &str) -> Option<String> {
         return Some(format!("\"{name}\" is reserved by Rust or Cargo"));
     }
     None
+}
+
+fn is_package_segment(segment: &str) -> bool {
+    let mut chars = segment.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_lowercase() || c == '_')
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && segment != "_"
+        && !JAVA_KEYWORDS.contains(&segment)
 }
 
 fn database_name_problem(name: &str) -> Option<String> {
@@ -443,10 +548,10 @@ mod tests {
     fn planned_and_unknown_values_are_told_apart() {
         let planned = resolve(raw("project_name: a\nstack:\n  language: typescript")).unwrap_err();
         assert_eq!(planned[0].code, Code::NotSupportedYet);
-        assert_eq!(planned[0].allowed, ["go", "rust"]);
+        assert_eq!(planned[0].allowed, ["go", "java", "rust"]);
         let unknown = resolve(raw("project_name: a\nstack:\n  language: rus")).unwrap_err();
         assert_eq!(unknown[0].code, Code::UnknownValue);
-        assert_eq!(unknown[0].allowed, ["go", "rust"]);
+        assert_eq!(unknown[0].allowed, ["go", "java", "rust"]);
     }
 
     #[test]
@@ -613,6 +718,69 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    #[test]
+    fn java_defaults_and_build_tool_alone_select_java() {
+        let java = resolve(raw("project_name: my-api\nstack:\n  language: java")).unwrap();
+        assert_eq!(
+            java.combination,
+            "java-spring-boot-postgres-jdbc-maven-clean-minimal"
+        );
+        assert_eq!(java.package_name(), "com.example.myapi");
+        let gradle = resolve(raw("project_name: a\nstack:\n  build_tool: gradle")).unwrap();
+        assert_eq!(gradle.stack.language, "java");
+        assert_eq!(gradle.stack.data_access, "jdbc");
+        let jpa = resolve(raw(
+            "project_name: a\nexample: crud\nstack:\n  data_access: jpa\n  build_tool: maven",
+        ))
+        .unwrap();
+        assert_eq!(
+            jpa.combination,
+            "java-spring-boot-postgres-jpa-maven-clean-crud"
+        );
+    }
+
+    #[test]
+    fn configs_without_build_tool_keep_their_combination() {
+        let rust = resolve(raw("schema_version: \"1\"\nproject_name: a")).unwrap();
+        assert_eq!(rust.stack.build_tool, "cargo");
+        assert_eq!(rust.stack.group_id, None);
+        let go = resolve(raw("project_name: a\nstack:\n  language: go")).unwrap();
+        assert_eq!(go.stack.build_tool, "go");
+    }
+
+    #[test]
+    fn java_with_jwt_is_an_unsupported_combination() {
+        let found = codes(resolve(raw(
+            "project_name: a\nauth: jwt\nstack:\n  language: java",
+        )));
+        assert_eq!(found, [(String::new(), Code::UnsupportedCombination)]);
+    }
+
+    #[test]
+    fn java_names_and_versions_are_checked() {
+        let with = |extra: &str| {
+            resolve(raw(&format!(
+                "project_name: a\nstack:\n  language: java\n  {extra}"
+            )))
+        };
+        for bad in ["1abc", "com.Example", "com.int", "com..x", ""] {
+            let found = codes(with(&format!("group_id: \"{bad}\"")));
+            assert_eq!(
+                found,
+                [("stack.group_id".to_string(), Code::InvalidFormat)],
+                "{bad:?}"
+            );
+        }
+        assert!(with("language_version: 21").is_ok());
+        assert!(with("language_version: 25").is_ok());
+        let low = with("language_version: 17").unwrap_err();
+        assert_eq!(low[0].code, Code::BelowMinimum);
+        let minor = with("language_version: \"21.0\"").unwrap_err();
+        assert_eq!(minor[0].code, Code::InvalidFormat);
+        let keyword = codes(resolve(raw("project_name: n-ew\nstack:\n  language: java")));
+        assert_eq!(keyword, [("project_name".to_string(), Code::InvalidFormat)]);
     }
 
     #[test]

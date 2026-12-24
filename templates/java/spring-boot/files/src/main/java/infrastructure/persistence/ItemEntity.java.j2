@@ -1,0 +1,35 @@
+package {{ package_name }}.infrastructure.persistence;
+
+import {{ package_name }}.domain.Item;
+import {{ package_name }}.domain.NewItem;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "items")
+class ItemEntity {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  private String name;
+  private String description;
+
+  protected ItemEntity() {}
+
+  ItemEntity(NewItem item) {
+    apply(item);
+  }
+
+  void apply(NewItem item) {
+    name = item.name();
+    description = item.description();
+  }
+
+  Item toItem() {
+    return new Item(id, name, description);
+  }
+}

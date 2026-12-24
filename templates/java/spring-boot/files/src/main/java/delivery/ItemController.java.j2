@@ -1,0 +1,84 @@
+package {{ package_name }}.delivery;
+
+import {{ package_name }}.application.ItemService;
+import {{ package_name }}.domain.Item;
+import {{ package_name }}.domain.NewItem;
+import java.util.List;
+{%- if example == "crud" %}
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+{%- else %}
+import org.springframework.http.HttpStatus;
+{%- endif %}
+import org.springframework.web.bind.annotation.GetMapping;
+{%- if example == "crud" %}
+import org.springframework.web.bind.annotation.PathVariable;
+{%- endif %}
+import org.springframework.web.bind.annotation.PostMapping;
+{%- if example == "crud" %}
+import org.springframework.web.bind.annotation.PutMapping;
+{%- endif %}
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+{%- if example == "crud" %}
+import org.springframework.web.bind.annotation.RequestParam;
+{%- endif %}
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/v1/items")
+public class ItemController {
+  private final ItemService items;
+
+  public ItemController(ItemService items) {
+    this.items = items;
+  }
+
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  public Item create(@RequestBody NewItem item) {
+    return items.create(item);
+  }
+{%- if example == "crud" %}
+
+  @GetMapping
+  public List<Item> list(
+      @RequestParam(required = false) String limit, @RequestParam(required = false) String offset) {
+    return items.list(integer("limit", limit), integer("offset", offset));
+  }
+
+  @GetMapping("/{id}")
+  public Item get(@PathVariable long id) {
+    return items.get(id);
+  }
+
+  @PutMapping("/{id}")
+  public Item replace(@PathVariable long id, @RequestBody NewItem item) {
+    return items.replace(id, item);
+  }
+
+  @DeleteMapping("/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void delete(@PathVariable long id) {
+    items.delete(id);
+  }
+
+  private static Long integer(String name, String raw) {
+    if (raw == null) {
+      return null;
+    }
+    try {
+      return Long.valueOf(raw);
+    } catch (NumberFormatException e) {
+      throw new InvalidRequestException(name + " must be an integer");
+    }
+  }
+{%- else %}
+
+  @GetMapping
+  public List<Item> list() {
+    return items.list();
+  }
+{%- endif %}
+}

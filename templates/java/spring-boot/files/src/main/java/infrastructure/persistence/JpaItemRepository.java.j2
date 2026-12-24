@@ -1,0 +1,61 @@
+package {{ package_name }}.infrastructure.persistence;
+
+import {{ package_name }}.domain.Item;
+import {{ package_name }}.domain.ItemRepository;
+import {{ package_name }}.domain.NewItem;
+import {{ package_name }}.domain.Readiness;
+import java.util.List;
+{%- if example == "crud" %}
+import java.util.Optional;
+{%- endif %}
+import org.springframework.stereotype.Repository;
+{%- if example == "crud" %}
+import org.springframework.transaction.annotation.Transactional;
+{%- endif %}
+
+@Repository
+public class JpaItemRepository implements ItemRepository, Readiness {
+  private final ItemJpaRepository items;
+
+  JpaItemRepository(ItemJpaRepository items) {
+    this.items = items;
+  }
+
+  @Override
+  public Item create(NewItem item) {
+    return items.save(new ItemEntity(item)).toItem();
+  }
+
+  @Override
+  public List<Item> list(long limit, long offset) {
+    return items.page(limit, offset).stream().map(ItemEntity::toItem).toList();
+  }
+{%- if example == "crud" %}
+
+  @Override
+  public Optional<Item> get(long id) {
+    return items.findById(id).map(ItemEntity::toItem);
+  }
+
+  @Override
+  @Transactional
+  public Optional<Item> replace(long id, NewItem item) {
+    return items
+        .findById(id)
+        .map(entity -> {
+          entity.apply(item);
+          return entity.toItem();
+        });
+  }
+
+  @Override
+  public boolean delete(long id) {
+    return items.removeById(id) > 0;
+  }
+{%- endif %}
+
+  @Override
+  public void check() {
+    items.ping();
+  }
+}
