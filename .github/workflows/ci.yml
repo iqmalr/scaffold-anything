@@ -45,6 +45,19 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            21
+            25
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.m2
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: java-${{ runner.os }}-${{ hashFiles('templates/java/**') }}
       - run: cargo build -q -p sany
       - name: Create the latest and the pinned-minimum projects
         run: |
@@ -57,7 +70,12 @@ jobs:
           "$sany" create ci-go-crud --yes --language go --example crud --dir "$RUNNER_TEMP"
           "$sany" create ci-go-jwt --yes --language go --auth jwt --dir "$RUNNER_TEMP"
           "$sany" create ci-go-crud-jwt --yes --language go --auth jwt --example crud --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-sample --yes --language java --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-jpa-gradle-crud --yes --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-floor --yes --language java --language-version 21 --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/again"
+          "$sany" create ci-java-sample --yes --language java --dir "$RUNNER_TEMP/again"
+          "$sany" create ci-java-jpa-gradle-crud --yes --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP/again"
           "$sany" create ci-sample --yes --dir "$RUNNER_TEMP/again"
           "$sany" create ci-crud --yes --example crud --dir "$RUNNER_TEMP/again"
           "$sany" create ci-go-sample --yes --language go --dir "$RUNNER_TEMP/again"
@@ -70,6 +88,10 @@ jobs:
           diff -r "$RUNNER_TEMP/ci-go-sample" "$RUNNER_TEMP/again/ci-go-sample"
           diff -r "$RUNNER_TEMP/ci-go-crud" "$RUNNER_TEMP/again/ci-go-crud"
           diff -r "$RUNNER_TEMP/ci-go-jwt" "$RUNNER_TEMP/again/ci-go-jwt"
+          diff -r "$RUNNER_TEMP/ci-java-sample" "$RUNNER_TEMP/again/ci-java-sample"
+          diff -r "$RUNNER_TEMP/ci-java-jpa-gradle-crud" "$RUNNER_TEMP/again/ci-java-jpa-gradle-crud"
+      - name: Gradle wrapper jar matches the published checksum
+        run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  $RUNNER_TEMP/ci-java-jpa-gradle-crud/gradle/wrapper/gradle-wrapper.jar" | sha256sum -c
       - name: Verify the latest project
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-sample"
       - name: Verify the project pinned to the minimum toolchain
@@ -104,3 +126,22 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/go_crud_jwt_check
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-go-crud-jwt"
+      - name: Create separate databases for the Java projects
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_jpa_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_floor_check'
+      - name: Verify the Java project on the newest LTS
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-sample"
+      - name: Verify the Java project with JPA, Gradle and crud
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_jpa_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-jpa-gradle-crud"
+      - name: Verify the Java project on the minimum JDK
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_floor_check
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          PATH="$JAVA_HOME/bin:$PATH" scripts/check-project.sh "$RUNNER_TEMP/ci-java-floor"

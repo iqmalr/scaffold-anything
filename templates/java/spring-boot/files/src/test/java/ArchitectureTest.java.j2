@@ -1,0 +1,63 @@
+package {{ package_name }};
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchRule;
+
+@AnalyzeClasses(
+    packagesOf = ArchitectureTest.class,
+    importOptions = ImportOption.DoNotIncludeTests.class)
+class ArchitectureTest {
+  private static final String ROOT = ArchitectureTest.class.getPackageName();
+
+  @ArchTest
+  static final ArchRule DOMAIN =
+      classes()
+          .that()
+          .resideInAPackage(ROOT + ".domain..")
+          .should()
+          .onlyDependOnClassesThat()
+          .resideInAnyPackage("java..", ROOT + ".domain..");
+
+  @ArchTest
+  static final ArchRule APPLICATION =
+      classes()
+          .that()
+          .resideInAPackage(ROOT + ".application..")
+          .should()
+          .onlyDependOnClassesThat()
+          .resideInAnyPackage("java..", ROOT + ".application..", ROOT + ".domain..");
+
+  @ArchTest
+  static final ArchRule DELIVERY =
+      classes()
+          .that()
+          .resideInAPackage(ROOT + ".delivery..")
+          .should()
+          .onlyDependOnClassesThat()
+          .resideInAnyPackage(
+              "java..",
+              "org.slf4j..",
+              "org.springframework..",
+              "tools.jackson..",
+              ROOT + ".delivery..",
+              ROOT + ".application..",
+              ROOT + ".domain..");
+
+  @ArchTest
+  static final ArchRule INFRASTRUCTURE =
+      classes()
+          .that()
+          .resideInAPackage(ROOT + ".infrastructure..")
+          .should()
+          .onlyDependOnClassesThat()
+          .resideInAnyPackage(
+              "java..",
+              "jakarta.persistence..",
+              "org.springframework..",
+              ROOT + ".infrastructure..",
+              ROOT + ".domain..");
+}

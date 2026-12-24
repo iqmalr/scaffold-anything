@@ -31,6 +31,10 @@ pub struct Fields {
     #[arg(long, value_name = "V")]
     pub data_access: Option<String>,
     #[arg(long, value_name = "V")]
+    pub build_tool: Option<String>,
+    #[arg(long, value_name = "V")]
+    pub group_id: Option<String>,
+    #[arg(long, value_name = "V")]
     pub example: Option<String>,
     #[arg(long, value_name = "V")]
     pub auth: Option<String>,
@@ -59,6 +63,8 @@ impl Fields {
             ("stack.database", self.database),
             ("stack.database_name", self.database_name),
             ("stack.data_access", self.data_access),
+            ("stack.build_tool", self.build_tool),
+            ("stack.group_id", self.group_id),
             ("example", self.example),
             ("auth", self.auth),
         ];

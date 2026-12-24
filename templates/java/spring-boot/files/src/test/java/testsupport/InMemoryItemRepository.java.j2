@@ -1,0 +1,45 @@
+package {{ package_name }}.testsupport;
+
+import {{ package_name }}.domain.Item;
+import {{ package_name }}.domain.ItemRepository;
+import {{ package_name }}.domain.NewItem;
+import java.util.List;
+{%- if example == "crud" %}
+import java.util.Optional;
+{%- endif %}
+import java.util.TreeMap;
+
+public class InMemoryItemRepository implements ItemRepository {
+  private final TreeMap<Long, Item> items = new TreeMap<>();
+  private long nextId = 1;
+
+  @Override
+  public Item create(NewItem item) {
+    var created = new Item(nextId++, item.name(), item.description());
+    items.put(created.id(), created);
+    return created;
+  }
+
+  @Override
+  public List<Item> list(long limit, long offset) {
+    return items.values().stream().skip(offset).limit(limit).toList();
+  }
+{%- if example == "crud" %}
+
+  @Override
+  public Optional<Item> get(long id) {
+    return Optional.ofNullable(items.get(id));
+  }
+
+  @Override
+  public Optional<Item> replace(long id, NewItem item) {
+    var replaced = new Item(id, item.name(), item.description());
+    return items.replace(id, replaced) == null ? Optional.empty() : Optional.of(replaced);
+  }
+
+  @Override
+  public boolean delete(long id) {
+    return items.remove(id) != null;
+  }
+{%- endif %}
+}

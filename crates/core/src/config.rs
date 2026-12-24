@@ -4,17 +4,19 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::error::Error;
 
-pub(crate) const SCALAR_DIMENSIONS: [&str; 9] = [
+pub(crate) const SCALAR_DIMENSIONS: [&str; 10] = [
     "project_type",
     "architecture",
     "system_style",
     "stack.language",
     "stack.framework",
+    "stack.build_tool",
     "stack.database",
     "stack.data_access",
     "example",
     "auth",
 ];
+pub(crate) const DEFAULT_GROUP_ID: &str = "com.example";
 pub(crate) const LIST_DIMENSIONS: [&str; 2] = ["communication", "delivery"];
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
@@ -61,6 +63,10 @@ pub struct RawStack {
     pub database_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_access: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_tool: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<String>,
 }
 
 fn string_or_int<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -95,6 +101,8 @@ impl RawConfig {
             "stack.database" => stack.and_then(|s| one(&s.database)),
             "stack.database_name" => stack.and_then(|s| one(&s.database_name)),
             "stack.data_access" => stack.and_then(|s| one(&s.data_access)),
+            "stack.build_tool" => stack.and_then(|s| one(&s.build_tool)),
+            "stack.group_id" => stack.and_then(|s| one(&s.group_id)),
             _ => None,
         }
     }
@@ -125,6 +133,8 @@ impl RawConfig {
             "stack.database" => stack.database = value,
             "stack.database_name" => stack.database_name = value,
             "stack.data_access" => stack.data_access = value,
+            "stack.build_tool" => stack.build_tool = value,
+            "stack.group_id" => stack.group_id = value,
             _ => return Err(Error::field(field, "unknown field")),
         }
         Ok(())
@@ -157,11 +167,19 @@ pub struct Stack {
     pub database: String,
     pub database_name: String,
     pub data_access: String,
+    pub build_tool: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<String>,
 }
 
 impl Config {
     pub fn crate_name(&self) -> String {
         self.project_name.replace('-', "_")
+    }
+
+    pub fn package_name(&self) -> String {
+        let group = self.stack.group_id.as_deref().unwrap_or(DEFAULT_GROUP_ID);
+        format!("{group}.{}", self.project_name.replace(['-', '_'], ""))
     }
 }
 

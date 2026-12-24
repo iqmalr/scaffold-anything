@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-usage='usage: run.sh <server-binary> <rust|go> [minimal|crud] [none|jwt]  (DATABASE_URL must point at a database used only by this run)'
+usage='usage: run.sh <server-binary> <rust|go|java> [minimal|crud] [none|jwt]  (DATABASE_URL must point at a database used only by this run)'
 here=$(dirname "$(realpath "$0")")
 server=$(realpath "${1:?$usage}")
 lang=${2:?$usage}
 example=${3:-minimal}
 auth=${4:-none}
+term_exit=0 int_exit=0
+[ "$lang" != java ] || term_exit=143 int_exit=130
 : "${DATABASE_URL:?DATABASE_URL is required}"
 
 port=${E2E_PORT:-3931}

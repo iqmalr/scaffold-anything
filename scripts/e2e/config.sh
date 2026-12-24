@@ -2,7 +2,7 @@ must_exit E1 'DATABASE_URL is required' PORT="$port"
 must_exit E2 'PORT' DATABASE_URL="$DATABASE_URL" PORT=abc
 if [ "$lang" = go ]; then
   must_exit E5 'LOG_LEVEL' DATABASE_URL="$DATABASE_URL" PORT="$port" LOG_LEVEL=nope
-else
+elif [ "$lang" = rust ]; then
   echo "skip E5: the Rust template reads RUST_LOG and ignores invalid values"
 fi
 wrong_password=$(sed -E 's#(://[^:/@]+):[^@]*@#\1:wrong-password@#' <<<"$DATABASE_URL")

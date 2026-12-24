@@ -5,11 +5,12 @@ use sany_core::{Config, RawConfig, Status};
 
 use crate::failure::Failure;
 
-const STEPS: [&str; 12] = [
+const STEPS: [&str; 13] = [
     "stack.language",
     "stack.language_version",
     "project_type",
     "stack.framework",
+    "stack.build_tool",
     "stack.database",
     "stack.data_access",
     "architecture",
@@ -26,7 +27,7 @@ pub fn available() -> bool {
 
 pub fn run(mut raw: RawConfig) -> Result<Option<RawConfig>, Failure> {
     for field in STEPS {
-        if raw.get(field).is_none() {
+        if raw.get(field).is_none() && !(field == "stack.build_tool" && only_one(&raw, field)) {
             let answer = choose(&raw, field)?;
             set(&mut raw, field, answer)?;
         }
@@ -43,6 +44,11 @@ pub fn run(mut raw: RawConfig) -> Result<Option<RawConfig>, Failure> {
             .replace('-', "_");
         let name = text(&raw, "stack.database_name", &derived)?;
         set(&mut raw, "stack.database_name", vec![name])?;
+    }
+    let java = sany_core::resolve(raw.clone()).is_ok_and(|c| c.stack.language == "java");
+    if java && raw.get("stack.group_id").is_none() {
+        let group_id = text(&raw, "stack.group_id", "com.example")?;
+        set(&mut raw, "stack.group_id", vec![group_id])?;
     }
     let config = sany_core::resolve(raw.clone()).map_err(Failure::Invalid)?;
     println!(
@@ -64,6 +70,16 @@ fn set(raw: &mut RawConfig, field: &str, values: Vec<String>) -> Result<(), Fail
 
 fn cancelled(error: inquire::InquireError) -> Failure {
     Failure::Io(format!("cancelled: {error}"))
+}
+
+fn only_one(raw: &RawConfig, field: &str) -> bool {
+    sany_core::options(raw, field).is_ok_and(|o| {
+        o.choices
+            .iter()
+            .filter(|c| c.status == Status::Supported)
+            .count()
+            == 1
+    })
 }
 
 fn choose(raw: &RawConfig, field: &str) -> Result<Vec<String>, Failure> {
@@ -152,8 +168,13 @@ fn refusal(raw: &RawConfig, field: &str, value: &str) -> Option<String> {
 }
 
 fn command(config: &Config) -> String {
+    let group_id = config
+        .stack
+        .group_id
+        .as_ref()
+        .map_or_else(String::new, |g| format!(" --group-id {g}"));
     format!(
-        "sany create {} --project-type {} --architecture {} --system-style {} --communication \"{}\" --language {} --language-version {} --framework {} --database {} --database-name {} --data-access {} --auth {} --example {} --delivery \"{}\" --yes",
+        "sany create {} --project-type {} --architecture {} --system-style {} --communication \"{}\" --language {} --language-version {} --framework {} --database {} --database-name {} --data-access {} --build-tool {}{group_id} --auth {} --example {} --delivery \"{}\" --yes",
         config.project_name,
         config.project_type,
         config.architecture,
@@ -165,6 +186,7 @@ fn command(config: &Config) -> String {
         config.stack.database,
         config.stack.database_name,
         config.stack.data_access,
+        config.stack.build_tool,
         config.auth,
         config.example,
         config.delivery.join(","),

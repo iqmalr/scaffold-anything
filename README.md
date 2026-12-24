@@ -34,6 +34,10 @@ Useful flags for `create` and `validate`:
 - `--language go`: generate the Go and Gin project. The default is `rust`. Choosing Go selects Gin and pgx.
 - `--language-version 1.94`: for Rust, pin the toolchain in `rust-toolchain.toml`. For Go, set the `go` directive in `go.mod` (for example `1.26`). The default is `latest`, which writes no toolchain file for Rust and uses the minimum, Go 1.25, as the `go` directive.
 - `--example crud`: write the full items resource (create, list with paging, get, replace, delete). The default, `minimal`, writes the connector and a thin example: `POST /api/v1/items` and `GET /api/v1/items`.
+- `--language java`: generate the Spring Boot project (JDK 21 or newer). Defaults are Maven and JDBC. `--language-version` takes a JDK major such as `21` or `25`.
+- `--build-tool gradle`: Maven (`maven`, default) or Gradle with Kotlin DSL (`gradle`) for Java. Choosing either selects Java.
+- `--data-access jpa`: Spring Data JPA instead of `jdbc` (Spring `JdbcClient`).
+- `--group-id dev.acme`: Java group id, default `com.example`. The package is the group id plus the project name without `-`.
 - `--auth jwt`: add register, login, refresh and logout routes, and protect the item routes with a bearer token. Go only for now; `--auth jwt` alone selects Go. The generated README lists what is not included (rate limiting, roles, item ownership).
 - `--dir PATH`: parent directory of the project. Missing directories are created. If writing fails, the project directory is cleaned up and those parent directories stay.
 - `--dry-run`: list the files without writing.
@@ -45,7 +49,7 @@ The generated project also holds a `sany.yaml` with the resolved configuration. 
 
 ## Supported today
 
-Six combinations, all PostgreSQL, REST, Clean Architecture, single service. Each language comes with the `minimal` and `crud` examples, and Go also comes with JWT auth:
+Fourteen combinations, all PostgreSQL, REST, Clean Architecture, single service. Each language comes with the `minimal` and `crud` examples, and Go also comes with JWT auth:
 
 | Id | Language | Framework | Data access | Example | Auth |
 |---|---|---|---|---|---|
@@ -55,10 +59,13 @@ Six combinations, all PostgreSQL, REST, Clean Architecture, single service. Each
 | `go-gin-postgres-pgx-clean-crud` | Go 1.25+ | Gin | pgx | crud | none |
 | `go-gin-postgres-pgx-clean-minimal-jwt` | Go 1.25+ | Gin | pgx | minimal | jwt |
 | `go-gin-postgres-pgx-clean-crud-jwt` | Go 1.25+ | Gin | pgx | crud | jwt |
+| `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-clean-<minimal\|crud>` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | minimal or crud | none |
 
 `sany list` prints them with every field value.
 
 The JWT code has not had a security review by a second person yet. Read `internal` in a generated Go project before you expose it.
+
+For Java, `scripts/e2e/run.sh` takes a shell script that runs `exec java -jar <jar>` as the server binary.
 
 ## Planned
 
@@ -69,10 +76,10 @@ Docker and Compose, JWT auth for Rust, the `mvc` architecture for Go, an MCP ser
 ```bash
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 DATABASE_URL=postgres://... scripts/check-project.sh <generated-dir>
-DATABASE_URL=postgres://... scripts/e2e/run.sh <server-binary> <rust|go> [minimal|crud] [none|jwt]
+DATABASE_URL=postgres://... scripts/e2e/run.sh <server-binary> <rust|go|java> [minimal|crud] [none|jwt]
 ```
 
-`crates/core` has no disk, network or clock access, so it also builds for `wasm32-unknown-unknown`. CI runs the workspace job on Ubuntu and Windows, then generates eight projects with `sany create` and runs `scripts/check-project.sh` on each against PostgreSQL 17: Rust and Go on the latest and the minimum toolchain (Rust 1.94, Go 1.25), the `crud` example for both languages, and Go with JWT, with and without `crud`. It also checks that the same configuration gives identical files. `scripts/e2e/run.sh` is not run in CI. The workflow runs again every Monday.
+`crates/core` has no disk, network or clock access, so it also builds for `wasm32-unknown-unknown`. CI runs the workspace job on Ubuntu and Windows, then generates eleven projects with `sany create` and runs `scripts/check-project.sh` on each against PostgreSQL 17: Rust and Go on the latest and the minimum toolchain (Rust 1.94, Go 1.25), the `crud` example for both languages, Go with JWT, with and without `crud`, and three Java projects (Maven with JDBC on JDK 25, Gradle with JPA and `crud`, and the minimum JDK 21). It also checks that the same configuration gives identical files. `scripts/e2e/run.sh` is not run in CI. The workflow runs again every Monday.
 
 ## License
 

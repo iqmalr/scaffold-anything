@@ -15,17 +15,26 @@ dimensions:
   stack.language:
     rust: { status: supported, default: true }
     go: { status: supported }
+    java: { status: supported }
     typescript: { status: planned }
   stack.language_version:
     latest: { status: supported, default: true }
   stack.framework:
     axum: { status: supported, default: true }
     gin: { status: supported }
+    spring-boot: { status: supported }
+  stack.build_tool:
+    cargo: { status: supported }
+    go: { status: supported }
+    maven: { status: supported, default: true }
+    gradle: { status: supported }
   stack.database:
     postgres: { status: supported, default: true }
   stack.data_access:
     sqlx: { status: supported, default: true }
     pgx: { status: supported }
+    jdbc: { status: supported }
+    jpa: { status: supported }
   example:
     minimal: { status: supported, default: true }
     crud: { status: supported }
@@ -49,6 +58,7 @@ combinations:
       stack.framework: axum
       stack.database: postgres
       stack.data_access: sqlx
+      stack.build_tool: cargo
       example: minimal
       auth: none
       delivery: []
@@ -63,6 +73,7 @@ combinations:
       stack.framework: axum
       stack.database: postgres
       stack.data_access: sqlx
+      stack.build_tool: cargo
       example: crud
       auth: none
       delivery: []
@@ -77,6 +88,7 @@ combinations:
       stack.framework: gin
       stack.database: postgres
       stack.data_access: pgx
+      stack.build_tool: go
       example: minimal
       auth: none
       delivery: []
@@ -91,6 +103,7 @@ combinations:
       stack.framework: gin
       stack.database: postgres
       stack.data_access: pgx
+      stack.build_tool: go
       example: crud
       auth: none
       delivery: []
@@ -105,6 +118,7 @@ combinations:
       stack.framework: gin
       stack.database: postgres
       stack.data_access: pgx
+      stack.build_tool: go
       example: minimal
       auth: jwt
       delivery: []
@@ -119,6 +133,127 @@ combinations:
       stack.framework: gin
       stack.database: postgres
       stack.data_access: pgx
+      stack.build_tool: go
       example: crud
       auth: jwt
+      delivery: []
+  - id: java-spring-boot-postgres-jdbc-maven-clean-minimal
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: maven
+      example: minimal
+      auth: none
+      delivery: []
+  - id: java-spring-boot-postgres-jdbc-maven-clean-crud
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: maven
+      example: crud
+      auth: none
+      delivery: []
+  - id: java-spring-boot-postgres-jdbc-gradle-clean-minimal
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: gradle
+      example: minimal
+      auth: none
+      delivery: []
+  - id: java-spring-boot-postgres-jdbc-gradle-clean-crud
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: gradle
+      example: crud
+      auth: none
+      delivery: []
+  - id: java-spring-boot-postgres-jpa-maven-clean-minimal
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: maven
+      example: minimal
+      auth: none
+      delivery: []
+  - id: java-spring-boot-postgres-jpa-maven-clean-crud
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: maven
+      example: crud
+      auth: none
+      delivery: []
+  - id: java-spring-boot-postgres-jpa-gradle-clean-minimal
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: gradle
+      example: minimal
+      auth: none
+      delivery: []
+  - id: java-spring-boot-postgres-jpa-gradle-clean-crud
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: gradle
+      example: crud
+      auth: none
       delivery: []

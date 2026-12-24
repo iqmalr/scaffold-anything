@@ -86,6 +86,11 @@ pub(crate) fn render(dir: &Dir, config: &Config) -> Result<Vec<File>, Error> {
         auth => &config.auth,
         language_version => &config.stack.language_version,
         language_min_version => &manifest.language_min_version,
+        build_tool => &config.stack.build_tool,
+        data_access => &config.stack.data_access,
+        group_id => config.stack.group_id.as_deref().unwrap_or_default(),
+        package_name => config.package_name(),
+        package_path => config.package_name().replace('.', "/"),
     };
 
     let mut env = Environment::new();
@@ -135,6 +140,11 @@ pub(crate) fn render(dir: &Dir, config: &Config) -> Result<Vec<File>, Error> {
                 .map_err(|e| Error::template(template, format!("{source_path}: {e}")))?
                 .into_bytes()
         };
+        let content = if path.ends_with(".java") {
+            sort_imports(&content)
+        } else {
+            content
+        };
         files.push(File {
             path,
             content,
@@ -150,6 +160,14 @@ pub(crate) fn render(dir: &Dir, config: &Config) -> Result<Vec<File>, Error> {
         ));
     }
     Ok(files)
+}
+
+fn sort_imports(source: &[u8]) -> Vec<u8> {
+    let mut lines: Vec<&[u8]> = source.split(|b| *b == b'\n').collect();
+    for block in lines.chunk_by_mut(|a, b| a.starts_with(b"import ") && b.starts_with(b"import ")) {
+        block.sort_by_key(|line| line.strip_suffix(b";").unwrap_or(line));
+    }
+    lines.join(&b'\n')
 }
 
 fn has_template_syntax(source: &[u8]) -> bool {
@@ -266,6 +284,51 @@ mod tests {
         assert_eq!(paths(&files), ["plain.bat", "wrapper.jar"]);
         assert_eq!(files[0].content, b"echo {x}\r\n");
         assert_eq!(files[1].content, b"\xff\x00{{ nope\r\n");
+    }
+
+    #[test]
+    fn java_imports_stay_sorted_for_any_group_id() {
+        for group in ["com.example", "zz.acme", "aa"] {
+            let c = config(&format!(
+                "project_name: a\nexample: crud\nstack:\n  data_access: jpa\n  group_id: {group}"
+            ));
+            for file in generate(&c).unwrap() {
+                if !file.path.ends_with(".java") {
+                    continue;
+                }
+                let content = text(&file);
+                for block in content.split("\n\n") {
+                    let imports: Vec<&str> = block
+                        .lines()
+                        .filter(|l| l.starts_with("import "))
+                        .map(|l| l.trim_end_matches(';'))
+                        .collect();
+                    assert!(imports.is_sorted(), "{}: {imports:?}", file.path);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn java_output_follows_the_build_tool_and_data_access() {
+        let maven = generate(&config("project_name: my-api\nstack:\n  language: java")).unwrap();
+        assert!(paths(&maven).contains(&"src/main/java/com/example/myapi/Application.java"));
+        assert!(!paths(&maven).contains(&"build.gradle.kts"));
+        let gradle = generate(&config("project_name: a\nstack:\n  build_tool: gradle")).unwrap();
+        assert!(!paths(&gradle).contains(&"pom.xml"));
+        let executable: Vec<&str> = gradle
+            .iter()
+            .filter(|f| f.executable)
+            .map(|f| f.path.as_str())
+            .collect();
+        assert_eq!(executable, ["gradlew"]);
+        let bytes = |p: &str| &gradle.iter().find(|f| f.path == p).unwrap().content;
+        assert!(bytes("gradlew.bat").windows(2).any(|w| w == b"\r\n"));
+        assert!(bytes("gradle/wrapper/gradle-wrapper.jar").starts_with(b"PK"));
+        let jpa = generate(&config("project_name: a\nstack:\n  data_access: jpa")).unwrap();
+        let has = |files: &[File], name: &str| paths(files).iter().any(|p| p.ends_with(name));
+        assert!(has(&jpa, "/ItemEntity.java") && !has(&jpa, "/JdbcItemRepository.java"));
+        assert!(has(&maven, "/JdbcItemRepository.java") && !has(&maven, "/ItemEntity.java"));
     }
 
     #[test]

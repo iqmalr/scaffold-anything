@@ -1,0 +1,67 @@
+package {{ package_name }}.infrastructure.persistence;
+
+import {{ package_name }}.domain.Item;
+import {{ package_name }}.domain.ItemRepository;
+import {{ package_name }}.domain.NewItem;
+import {{ package_name }}.domain.Readiness;
+import java.util.List;
+{%- if example == "crud" %}
+import java.util.Optional;
+{%- endif %}
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class JdbcItemRepository implements ItemRepository, Readiness {
+  private final JdbcClient jdbc;
+
+  public JdbcItemRepository(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  @Override
+  public Item create(NewItem item) {
+    return jdbc.sql(
+            "INSERT INTO items (name, description) VALUES (?, ?) RETURNING id, name, description")
+        .params(item.name(), item.description())
+        .query(Item.class)
+        .single();
+  }
+
+  @Override
+  public List<Item> list(long limit, long offset) {
+    return jdbc.sql("SELECT id, name, description FROM items ORDER BY id LIMIT ? OFFSET ?")
+        .params(limit, offset)
+        .query(Item.class)
+        .list();
+  }
+{%- if example == "crud" %}
+
+  @Override
+  public Optional<Item> get(long id) {
+    return jdbc.sql("SELECT id, name, description FROM items WHERE id = ?")
+        .param(id)
+        .query(Item.class)
+        .optional();
+  }
+
+  @Override
+  public Optional<Item> replace(long id, NewItem item) {
+    return jdbc.sql(
+            "UPDATE items SET name = ?, description = ? WHERE id = ? RETURNING id, name, description")
+        .params(item.name(), item.description(), id)
+        .query(Item.class)
+        .optional();
+  }
+
+  @Override
+  public boolean delete(long id) {
+    return jdbc.sql("DELETE FROM items WHERE id = ?").param(id).update() > 0;
+  }
+{%- endif %}
+
+  @Override
+  public void check() {
+    jdbc.sql("SELECT 1").query(Integer.class).single();
+  }
+}

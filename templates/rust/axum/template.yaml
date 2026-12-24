@@ -1,5 +1,5 @@
 id: rust/axum
-version: 0.2.0
+version: 0.2.1
 schema_version: "1"
 language_min_version: "1.94"   # lowest toolchain CI proves; also written to Cargo.toml as rust-version
 files:

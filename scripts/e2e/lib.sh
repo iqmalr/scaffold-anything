@@ -23,13 +23,15 @@ is() {
 launch() {
   local log=$1 listen=$2
   shift 2
+  set -m
   env -i PATH="$PATH" DATABASE_URL="$DATABASE_URL" PORT="$listen" ${jwt_env[@]+"${jwt_env[@]}"} "$@" "$server" >"$log" 2>&1 &
   last=$!
+  set +m
   pids+=("$last")
 }
 
 ready() {
-  for _ in $(seq 100); do
+  for _ in $(seq 300); do
     curl -sf "http://127.0.0.1:$2/health" >/dev/null && return 0
     kill -0 "$1" 2>/dev/null || return 1
     sleep 0.1

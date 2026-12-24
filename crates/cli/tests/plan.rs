@@ -12,20 +12,30 @@ struct Case {
     args: &'static [&'static str],
     files: usize,
     marker: &'static str,
+    migration: &'static str,
 }
 
-const CASES: [Case; 2] = [
+const CASES: [Case; 3] = [
     Case {
         name: "demo-rs",
         args: &[],
         files: 26,
         marker: "Cargo.toml",
+        migration: "migrations/0001_create_items.sql",
     },
     Case {
         name: "demo-go",
         args: &["--language", "go"],
         files: 29,
         marker: "go.mod",
+        migration: "migrations/0001_create_items.sql",
+    },
+    Case {
+        name: "demo-java",
+        args: &["--language", "java"],
+        files: 34,
+        marker: "pom.xml",
+        migration: "src/main/resources/db/migration/V1__create_items.sql",
     },
 ];
 
@@ -64,7 +74,15 @@ fn list_names_both_templates_with_every_field() {
             "go-gin-postgres-pgx-clean-minimal",
             "go-gin-postgres-pgx-clean-crud",
             "go-gin-postgres-pgx-clean-minimal-jwt",
-            "go-gin-postgres-pgx-clean-crud-jwt"
+            "go-gin-postgres-pgx-clean-crud-jwt",
+            "java-spring-boot-postgres-jdbc-maven-clean-minimal",
+            "java-spring-boot-postgres-jdbc-maven-clean-crud",
+            "java-spring-boot-postgres-jdbc-gradle-clean-minimal",
+            "java-spring-boot-postgres-jdbc-gradle-clean-crud",
+            "java-spring-boot-postgres-jpa-maven-clean-minimal",
+            "java-spring-boot-postgres-jpa-maven-clean-crud",
+            "java-spring-boot-postgres-jpa-gradle-clean-minimal",
+            "java-spring-boot-postgres-jpa-gradle-clean-crud"
         ]
     );
     for field in [
@@ -74,7 +92,7 @@ fn list_names_both_templates_with_every_field() {
         "auth=",
         "delivery=",
     ] {
-        assert_eq!(stdout.matches(field).count(), 6, "{field}");
+        assert_eq!(stdout.matches(field).count(), 14, "{field}");
     }
 }
 
@@ -118,11 +136,11 @@ fn rejected_inputs_exit_2_with_their_message() {
         (&["validate", "9lives"], name_rule),
         (
             &["validate", "demo", "--language", "typescript"],
-            r#"is planned but not supported yet (allowed: go, rust)"#,
+            r#"is planned but not supported yet (allowed: go, java, rust)"#,
         ),
         (
-            &["validate", "demo", "--language", "java"],
-            r#"unknown value "java" (allowed: go, rust)"#,
+            &["validate", "demo", "--language", "cobol"],
+            r#"unknown value "cobol" (allowed: go, java, rust)"#,
         ),
         (
             &["validate", "demo", "--example", "nope"],
@@ -145,7 +163,7 @@ fn rejected_inputs_exit_2_with_their_message() {
                 "--framework",
                 "axum",
             ],
-            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt)",
+            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal, java-spring-boot-postgres-jdbc-maven-clean-crud, java-spring-boot-postgres-jdbc-gradle-clean-minimal, java-spring-boot-postgres-jdbc-gradle-clean-crud, java-spring-boot-postgres-jpa-maven-clean-minimal, java-spring-boot-postgres-jpa-maven-clean-crud, java-spring-boot-postgres-jpa-gradle-clean-minimal, java-spring-boot-postgres-jpa-gradle-clean-crud)",
         ),
         (
             &[
@@ -178,8 +196,8 @@ fn rejected_inputs_exit_2_with_their_message() {
             r#"project_type: unknown value "web" (allowed: api)"#,
         ),
         (
-            &["create", "demo", "--yes", "--language", "java"],
-            r#"unknown value "java" (allowed: go, rust)"#,
+            &["create", "demo", "--yes", "--language", "cobol"],
+            r#"unknown value "cobol" (allowed: go, java, rust)"#,
         ),
     ];
     let cwd = scratch("rejected");
@@ -216,15 +234,50 @@ fn accepted_inputs_print_ok() {
 }
 
 #[test]
+fn java_flags_select_the_template_and_reject_what_it_lacks() {
+    for args in [
+        &["validate", "demo", "--build-tool", "maven"][..],
+        &[
+            "validate",
+            "demo",
+            "--language",
+            "java",
+            "--data-access",
+            "jpa",
+        ],
+        &[
+            "validate",
+            "demo",
+            "--build-tool",
+            "gradle",
+            "--group-id",
+            "dev.acme",
+        ],
+    ] {
+        assert_eq!(sany(args), (0, "ok\n".into(), String::new()), "{args:?}");
+    }
+    for (args, message) in [
+        (&["--auth", "jwt"][..], "supported combination"),
+        (&["--group-id", "1abc"][..], "stack.group_id"),
+        (&["--language-version", "17"][..], "below the minimum 21"),
+    ] {
+        let args = [&["validate", "demo", "--language", "java"][..], args].concat();
+        let (code, _, err) = sany(&args);
+        assert_eq!(code, 2, "{args:?}");
+        assert!(err.contains(message), "{err}");
+    }
+}
+
+#[test]
 fn json_failure_names_the_field_and_the_allowed_values() {
-    let (code, stdout, _) = sany(&["validate", "demo", "--json", "--language", "java"]);
+    let (code, stdout, _) = sany(&["validate", "demo", "--json", "--language", "cobol"]);
     assert_eq!(code, 2);
     let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(value["ok"], false);
     assert_eq!(value["issues"][0]["field"], "stack.language");
     assert_eq!(
         value["issues"][0]["allowed"],
-        serde_json::json!(["go", "rust"])
+        serde_json::json!(["go", "java", "rust"])
     );
 }
 
@@ -303,12 +356,7 @@ fn generated_projects_have_the_documented_shape() {
         let target = create(&parent, case.name, case.args);
         let files = tree(&target);
         assert_eq!(files.len(), case.files, "{}", case.name);
-        for expected in [
-            case.marker,
-            "sany.yaml",
-            ".env.example",
-            "migrations/0001_create_items.sql",
-        ] {
+        for expected in [case.marker, "sany.yaml", ".env.example", case.migration] {
             assert!(files.contains_key(expected), "{}: {expected}", case.name);
         }
         let manifest = target.join("sany.yaml");
@@ -342,7 +390,7 @@ fn generated_text_has_no_template_markers_no_cr_and_ends_in_a_newline() {
         for (path, text) in tree(&create(&parent, case.name, case.args)) {
             let at = format!("{}/{path}", case.name);
             assert!(!text.contains("{{") && !text.contains("{%"), "{at}");
-            assert!(!text.contains('\r'), "{at}");
+            assert!(path.ends_with(".cmd") || !text.contains('\r'), "{at}");
             assert!(text.ends_with('\n'), "{at}");
         }
     }

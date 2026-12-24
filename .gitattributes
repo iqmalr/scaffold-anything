@@ -1,3 +1,6 @@
 # Templates must render the same on every platform.
 templates/** text eol=lf
 crates/core/tests/fixtures/entry/** -text
+templates/java/spring-boot/files/mvnw.cmd.j2 -text
+templates/java/spring-boot/files/gradlew.bat.j2 -text
+templates/java/spring-boot/files/gradle/wrapper/gradle-wrapper.jar.j2 -text
