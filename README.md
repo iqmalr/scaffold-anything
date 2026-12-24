@@ -35,9 +35,9 @@ Useful flags for `create` and `validate`:
 - `--language-version 1.94`: for Rust, pin the toolchain in `rust-toolchain.toml`. For Go, set the `go` directive in `go.mod` (for example `1.26`). The default is `latest`, which writes no toolchain file for Rust and uses the minimum, Go 1.25, as the `go` directive.
 - `--example crud`: write the full items resource (create, list with paging, get, replace, delete). The default, `minimal`, writes the connector and a thin example: `POST /api/v1/items` and `GET /api/v1/items`.
 - `--auth jwt`: add register, login, refresh and logout routes, and protect the item routes with a bearer token. Go only for now; `--auth jwt` alone selects Go. The generated README lists what is not included (rate limiting, roles, item ownership).
-- `--dir PATH`: parent directory of the project.
+- `--dir PATH`: parent directory of the project. Missing directories are created. If writing fails, the project directory is cleaned up and those parent directories stay.
 - `--dry-run`: list the files without writing.
-- `--json`: print one JSON object, `{"ok":true,"files":[...]}` or `{"ok":false,"issues":[...]}`.
+- `--json`: print one JSON object, `{"ok":true,"files":[...]}` or `{"ok":false,"issues":[...]}`. Besides the validation codes, the CLI uses `io` for file system errors and a cancelled prompt, with an empty `field`.
 
 Exit codes: 0 success, 1 I/O failure, 2 invalid usage or configuration. Every issue names the field and the allowed values.
 
