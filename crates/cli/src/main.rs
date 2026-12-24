@@ -236,4 +236,23 @@ mod tests {
         assert_eq!(mode("plain.txt") & 0o111, 0);
         fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn a_failed_write_removes_only_what_the_run_wrote() {
+        let dir = std::env::temp_dir().join(format!("sany-cleanup-{}", std::process::id()));
+        let files = ["a", "a/b"].map(|path| File {
+            path: path.to_string(),
+            content: b"x".to_vec(),
+            executable: false,
+        });
+        let fresh = dir.join("parent/fresh");
+        assert!(write_project(&fresh, &files).is_err());
+        assert!(!fresh.exists());
+        assert!(dir.join("parent").is_dir());
+        let empty = dir.join("empty");
+        fs::create_dir_all(&empty).unwrap();
+        assert!(write_project(&empty, &files).is_err());
+        assert!(is_empty_dir(&empty));
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }
