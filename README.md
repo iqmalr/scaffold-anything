@@ -61,9 +61,6 @@ Fourteen combinations, all PostgreSQL, REST, Clean Architecture, single service.
 | `go-gin-postgres-pgx-clean-crud-jwt` | Go 1.25+ | Gin | pgx | crud | jwt |
 | `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-clean-<minimal\|crud>` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | minimal or crud | none |
 
-`sany list` prints them with every field value.
-
-The JWT code has not had a security review by a second person yet. Read `internal` in a generated Go project before you expose it.
 
 For Java, `scripts/e2e/run.sh` takes a shell script that runs `exec java -jar <jar>` as the server binary.
 
