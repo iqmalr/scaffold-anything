@@ -1,0 +1,58 @@
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use sha2::{Digest, Sha256};
+
+use crate::domain::auth::RefreshTokenGenerator;
+use crate::domain::error::DomainError;
+
+const TOKEN_BYTES: usize = 32;
+
+pub struct RandomRefreshTokens;
+
+impl RefreshTokenGenerator for RandomRefreshTokens {
+    fn generate(&self) -> Result<(String, String), DomainError> {
+        let mut raw = [0u8; TOKEN_BYTES];
+        getrandom::fill(&mut raw).map_err(|e| DomainError::Internal(e.to_string()))?;
+        let token = URL_SAFE_NO_PAD.encode(raw);
+        let hash = self.hash(&token);
+        Ok((token, hash))
+    }
+
+    fn hash(&self, token: &str) -> String {
+        Sha256::digest(token.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_are_long_unique_and_url_safe() {
+        let generator = RandomRefreshTokens;
+        let (first, _) = generator.generate().unwrap();
+        let (second, _) = generator.generate().unwrap();
+        assert_ne!(first, second);
+        assert_eq!(first.len(), 43);
+        assert!(
+            first
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        );
+    }
+
+    #[test]
+    fn the_stored_hash_is_the_sha256_of_the_token() {
+        let generator = RandomRefreshTokens;
+        let (token, hash) = generator.generate().unwrap();
+        assert_eq!(hash, generator.hash(&token));
+        assert_eq!(hash.len(), 64);
+        assert_eq!(
+            generator.hash("abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+}

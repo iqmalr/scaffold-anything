@@ -161,10 +161,7 @@
       "auth": "jwt"
     },
     "expect": {
-      "refuse": {
-        "field": "",
-        "code": "unsupported_combination"
-      }
+      "combination": "rust-axum-postgres-sqlx-clean-minimal-jwt"
     }
   },
   {
@@ -230,6 +227,22 @@
       "refuse": {
         "field": "stack.language_version",
         "code": "below_minimum"
+      }
+    }
+  },
+  {
+    "request": "Spring Boot API with JWT login",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java"
+      },
+      "auth": "jwt"
+    },
+    "expect": {
+      "refuse": {
+        "field": "",
+        "code": "unsupported_combination"
       }
     }
   }

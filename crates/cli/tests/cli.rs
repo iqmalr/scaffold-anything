@@ -303,42 +303,55 @@ fn created_sany_yaml_validates_and_names_the_template() {
 
 #[test]
 fn auth_jwt_writes_the_auth_files_and_is_recorded_in_sany_yaml() {
-    let dir = scratch("auth-jwt");
-    let parent = dir.to_str().unwrap();
-    let args = ["create", "my-api", "--auth", "jwt", "--dir", parent];
-    let (code, _, err) = sany(&args);
-    assert_eq!(code, 0, "{err}");
-    let project = dir.join("my-api");
-    let text = fs::read_to_string(project.join("sany.yaml")).unwrap();
-    assert!(text.contains("\nauth: jwt\n"), "{text}");
-    assert!(text.contains("\n  language: go\n"), "{text}");
-    assert!(
-        project
-            .join("internal/delivery/auth_middleware.go")
-            .is_file()
-    );
-    assert!(project.join("migrations/0002_create_users.sql").is_file());
-    assert_eq!(
-        sany(&[
-            "validate",
-            "--config",
-            project.join("sany.yaml").to_str().unwrap()
-        ])
-        .0,
-        0
-    );
-    fs::remove_dir_all(&dir).unwrap();
+    for (language, middleware) in [
+        ("go", "internal/delivery/auth_middleware.go"),
+        ("rust", "src/delivery/auth_middleware.rs"),
+    ] {
+        let dir = scratch(&format!("auth-jwt-{language}"));
+        let parent = dir.to_str().unwrap();
+        let args = [
+            "create",
+            "my-api",
+            "--language",
+            language,
+            "--auth",
+            "jwt",
+            "--dir",
+            parent,
+        ];
+        let (code, _, err) = sany(&args);
+        assert_eq!(code, 0, "{err}");
+        let project = dir.join("my-api");
+        let text = fs::read_to_string(project.join("sany.yaml")).unwrap();
+        assert!(text.contains("\nauth: jwt\n"), "{text}");
+        assert!(
+            text.contains(&format!("\n  language: {language}\n")),
+            "{text}"
+        );
+        assert!(project.join(middleware).is_file(), "{language}");
+        assert!(project.join("migrations/0002_create_users.sql").is_file());
+        assert_eq!(
+            sany(&[
+                "validate",
+                "--config",
+                project.join("sany.yaml").to_str().unwrap()
+            ])
+            .0,
+            0
+        );
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }
 
 #[test]
-fn auth_jwt_with_rust_exits_2_and_writes_nothing() {
-    let dir = scratch("auth-rust");
+fn auth_jwt_with_java_exits_2_and_writes_nothing() {
+    let dir = scratch("auth-java");
     let parent = dir.to_str().unwrap();
     let args = [
         "create",
         "my-api",
         "--language",
-        "rust",
+        "java",
         "--auth",
         "jwt",
         "--dir",

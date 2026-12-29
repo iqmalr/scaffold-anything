@@ -17,7 +17,7 @@ Turn a request into a validated `sany` configuration, generate the project, chec
 
 1. Read what is supported from `sany list` (or the MCP tools) on every run. Never from memory: the registry changes.
 2. Only use values the registry lists as supported. Do not invent a language, framework, database, template or dependency.
-3. Always pass the language explicitly. `--auth jwt` alone silently selects Go.
+3. Always pass the language explicitly. Options such as `--auth jwt` do not name a language, and the default language is used when none is given.
 4. Validate before you generate. On exit 2 read each issue (`field`, `code`, `allowed`) and act on it. Do not retry the same input.
 5. Never overwrite. Never delete a directory to make room. If the target exists and is not empty, ask for another name or directory.
 6. Prefer the defaults and the listed combinations. Add an option only when the request asks for it. The example is `minimal` unless the request says CRUD or lists several endpoints. A resource name such as "orders" is not a request for CRUD.
@@ -35,7 +35,7 @@ Turn a request into a validated `sany` configuration, generate the project, chec
    | Java, Spring, Spring Boot | `--language java` |
    | Gradle, Maven | `--build-tool gradle` or `maven` (Java) |
    | JPA, Hibernate | `--data-access jpa` (Java). `jdbc` is the other choice. |
-   | login, auth, JWT, tokens | `--auth jwt` (Go only today) |
+   | login, auth, JWT, tokens | `--auth jwt` (Rust and Go today, not Java) |
    | CRUD, full resource | `--example crud` |
    | Docker | `--delivery docker` |
    | Compose, docker-compose | `--delivery docker,compose` (`compose` needs `docker`) |
@@ -43,7 +43,7 @@ Turn a request into a validated `sany` configuration, generate the project, chec
 
 2. A value that is a plain typo of one supported value (`rus`, `golnag`) is corrected, and say so. Several close matches: ask which.
 3. A value that is planned or unknown (TypeScript, Python, MySQL, MongoDB, microservices, Kubernetes, gRPC) is not generated. Say it is not supported, name what is, and ask whether to continue with that. Generate nothing, not even the supported part of the request, until the user answers.
-4. A combination that is refused (`unsupported_combination`, for example Rust with JWT or Go with JPA): quote the refusal, offer the nearest supported combination, and generate nothing until the user answers. Two things the user named that conflict ("Go with JPA") are not for you to resolve: do not pick one reading.
+4. A combination that is refused (`unsupported_combination`, for example Java with JWT or Go with JPA): quote the refusal, offer the nearest supported combination, and generate nothing until the user answers. Two things the user named that conflict ("Go with JPA") are not for you to resolve: do not pick one reading.
 5. Validate: `sany validate NAME --json --language L ...` (or `validate_config`).
 6. Generate: `sany create NAME --dir PARENT --yes --language L ...` (or `generate_project`). It writes `PARENT/NAME` and a `sany.yaml` with the resolved configuration.
 7. Inspect: list the files, read the generated `README.md` for its commands, and tell the user which environment variables it needs (`DATABASE_URL`, and `JWT_SECRET` with JWT).

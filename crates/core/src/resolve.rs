@@ -604,21 +604,26 @@ mod tests {
     }
 
     #[test]
-    fn auth_jwt_alone_selects_go_and_follows_the_example() {
+    fn auth_jwt_alone_keeps_the_default_language_and_follows_the_example() {
         let minimal = resolve(raw("project_name: a\nauth: jwt")).unwrap();
-        assert_eq!(minimal.stack.language, "go");
-        assert_eq!(minimal.combination, "go-gin-postgres-pgx-clean-minimal-jwt");
+        assert_eq!(minimal.stack.language, "rust");
+        assert_eq!(
+            minimal.combination,
+            "rust-axum-postgres-sqlx-clean-minimal-jwt"
+        );
         let crud = resolve(raw("project_name: a\nauth: jwt\nexample: crud")).unwrap();
-        assert_eq!(crud.combination, "go-gin-postgres-pgx-clean-crud-jwt");
-        assert_eq!(crud.template, "go/gin");
+        assert_eq!(crud.combination, "rust-axum-postgres-sqlx-clean-crud-jwt");
+        assert_eq!(crud.template, "rust/axum");
     }
 
     #[test]
-    fn auth_jwt_with_rust_is_an_unsupported_combination() {
-        let found =
-            resolve(raw("project_name: a\nauth: jwt\nstack:\n  language: rust")).unwrap_err();
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].code, Code::UnsupportedCombination);
+    fn auth_jwt_with_go_selects_the_go_combinations() {
+        let go = "project_name: a\nauth: jwt\nstack:\n  language: go";
+        let minimal = resolve(raw(go)).unwrap();
+        assert_eq!(minimal.combination, "go-gin-postgres-pgx-clean-minimal-jwt");
+        let crud = resolve(raw(&format!("{go}\nexample: crud"))).unwrap();
+        assert_eq!(crud.combination, "go-gin-postgres-pgx-clean-crud-jwt");
+        assert_eq!(crud.template, "go/gin");
     }
 
     #[test]

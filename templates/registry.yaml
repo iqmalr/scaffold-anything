@@ -78,6 +78,36 @@ combinations:
       example: crud
       auth: none
       delivery: [docker, compose]
+  - id: rust-axum-postgres-sqlx-clean-minimal-jwt
+    template: rust/axum
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      stack.build_tool: cargo
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: rust-axum-postgres-sqlx-clean-crud-jwt
+    template: rust/axum
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      stack.build_tool: cargo
+      example: crud
+      auth: jwt
+      delivery: [docker, compose]
   - id: go-gin-postgres-pgx-clean-minimal
     template: go/gin
     values:

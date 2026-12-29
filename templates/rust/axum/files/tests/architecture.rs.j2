@@ -8,6 +8,13 @@ const RULES: &[(&str, &[&str])] = &[
             "axum::",
             "sqlx::",
             "tokio::",
+{%- if auth == "jwt" %}
+            "bcrypt::",
+            "hmac::",
+            "sha2::",
+            "base64::",
+            "getrandom::",
+{%- endif %}
             "crate::application",
             "crate::infrastructure",
             "crate::delivery",
@@ -18,6 +25,13 @@ const RULES: &[(&str, &[&str])] = &[
         &[
             "axum::",
             "sqlx::",
+{%- if auth == "jwt" %}
+            "bcrypt::",
+            "hmac::",
+            "sha2::",
+            "base64::",
+            "getrandom::",
+{%- endif %}
             "crate::infrastructure",
             "crate::delivery",
         ],
@@ -26,7 +40,22 @@ const RULES: &[(&str, &[&str])] = &[
         "infrastructure",
         &["axum::", "crate::application", "crate::delivery"],
     ),
+{%- if auth == "jwt" %}
+    (
+        "delivery",
+        &[
+            "sqlx::",
+            "bcrypt::",
+            "hmac::",
+            "sha2::",
+            "base64::",
+            "getrandom::",
+            "crate::infrastructure",
+        ],
+    ),
+{%- else %}
     ("delivery", &["sqlx::", "crate::infrastructure"]),
+{%- endif %}
 ];
 
 fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {

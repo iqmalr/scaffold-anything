@@ -1,0 +1,29 @@
+use std::sync::Arc;
+
+use axum::extract::{Request, State};
+use axum::http::header;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+
+use super::error::ApiError;
+use crate::domain::auth::TokenVerifier;
+
+pub async fn require_token(
+    State(verifier): State<Arc<dyn TokenVerifier>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let header = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let token = match header.split_once(' ') {
+        Some((scheme, token)) if scheme.eq_ignore_ascii_case("Bearer") => token.trim(),
+        _ => "",
+    };
+    if token.is_empty() || verifier.verify(token).is_err() {
+        return ApiError::unauthorized().into_response();
+    }
+    next.run(request).await
+}

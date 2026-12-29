@@ -71,6 +71,8 @@ fn list_names_both_templates_with_every_field() {
         [
             "rust-axum-postgres-sqlx-clean-minimal",
             "rust-axum-postgres-sqlx-clean-crud",
+            "rust-axum-postgres-sqlx-clean-minimal-jwt",
+            "rust-axum-postgres-sqlx-clean-crud-jwt",
             "go-gin-postgres-pgx-clean-minimal",
             "go-gin-postgres-pgx-clean-crud",
             "go-gin-postgres-pgx-clean-minimal-jwt",
@@ -92,7 +94,7 @@ fn list_names_both_templates_with_every_field() {
         "auth=",
         "delivery=",
     ] {
-        assert_eq!(stdout.matches(field).count(), 14, "{field}");
+        assert_eq!(stdout.matches(field).count(), 16, "{field}");
     }
 }
 
@@ -163,7 +165,7 @@ fn rejected_inputs_exit_2_with_their_message() {
                 "--framework",
                 "axum",
             ],
-            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal, java-spring-boot-postgres-jdbc-maven-clean-crud, java-spring-boot-postgres-jdbc-gradle-clean-minimal, java-spring-boot-postgres-jdbc-gradle-clean-crud, java-spring-boot-postgres-jpa-maven-clean-minimal, java-spring-boot-postgres-jpa-maven-clean-crud, java-spring-boot-postgres-jpa-gradle-clean-minimal, java-spring-boot-postgres-jpa-gradle-clean-crud)",
+            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, rust-axum-postgres-sqlx-clean-minimal-jwt, rust-axum-postgres-sqlx-clean-crud-jwt, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal, java-spring-boot-postgres-jdbc-maven-clean-crud, java-spring-boot-postgres-jdbc-gradle-clean-minimal, java-spring-boot-postgres-jdbc-gradle-clean-crud, java-spring-boot-postgres-jpa-maven-clean-minimal, java-spring-boot-postgres-jpa-maven-clean-crud, java-spring-boot-postgres-jpa-gradle-clean-minimal, java-spring-boot-postgres-jpa-gradle-clean-crud)",
         ),
         (
             &[

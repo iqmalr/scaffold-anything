@@ -434,7 +434,10 @@ mod tests {
     #[test]
     fn auth_files_exist_only_with_jwt() {
         let plain = generate(&config("project_name: a\nstack:\n  language: go")).unwrap();
-        let jwt = generate(&config("project_name: a\nauth: jwt")).unwrap();
+        let jwt = generate(&config(
+            "project_name: a\nauth: jwt\nstack:\n  language: go",
+        ))
+        .unwrap();
         let auth_only = [
             "internal/application/auth_service.go",
             "internal/delivery/auth_middleware.go",
@@ -453,6 +456,30 @@ mod tests {
         assert!(get(".env.example").contains("\nJWT_SECRET=\n"));
         let go_mod = |files: &[File]| text(files.iter().find(|f| f.path == "go.mod").unwrap());
         assert!(!go_mod(&plain).contains("jwt"));
+    }
+
+    #[test]
+    fn rust_auth_files_exist_only_with_jwt() {
+        let plain = generate(&config("project_name: a")).unwrap();
+        let jwt = generate(&config("project_name: a\nauth: jwt")).unwrap();
+        let auth_only = [
+            "src/application/auth_service.rs",
+            "src/delivery/auth_middleware.rs",
+            "src/infrastructure/jwt_tokens.rs",
+            "migrations/0002_create_users.sql",
+            "migrations/0003_create_refresh_tokens.sql",
+            "tests/auth_api.rs",
+        ];
+        for path in auth_only {
+            assert!(!paths(&plain).contains(&path), "{path}");
+            assert!(paths(&jwt).contains(&path), "{path}");
+        }
+        let get = |files: &[File], p: &str| text(files.iter().find(|f| f.path == p).unwrap());
+        assert!(get(&jwt, "Cargo.toml").contains("bcrypt"));
+        assert!(!get(&plain, "Cargo.toml").contains("bcrypt"));
+        assert!(get(&jwt, "Cargo.lock").contains("name = \"bcrypt\""));
+        assert!(!get(&plain, "Cargo.lock").contains("name = \"bcrypt\""));
+        assert!(get(&jwt, ".env.example").contains("\nJWT_SECRET=\n"));
     }
 
     #[test]

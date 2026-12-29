@@ -4,6 +4,14 @@ pub enum DomainError {
     Validation(String),
     #[error("item not found")]
     NotFound,
+{%- if auth == "jwt" %}
+    #[error("email is already registered")]
+    EmailTaken,
+    #[error("invalid email or password")]
+    InvalidCredentials,
+    #[error("unauthorized")]
+    Unauthorized,
+{%- endif %}
     #[error("internal error: {0}")]
     Internal(String),
 }
