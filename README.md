@@ -39,6 +39,7 @@ Useful flags for `create` and `validate`:
 - `--data-access jpa`: Spring Data JPA instead of `jdbc` (Spring `JdbcClient`).
 - `--group-id dev.acme`: Java group id, default `com.example`. The package is the group id plus the project name without `-`.
 - `--auth jwt`: add register, login, refresh and logout routes, and protect the item routes with a bearer token. Go only for now; `--auth jwt` alone selects Go. The generated README lists what is not included (rate limiting, roles, item ownership).
+- `--delivery docker,compose`: add a multi-stage `Dockerfile` (non-root user) and `.dockerignore`, and with `compose` also a `compose.yaml` that starts the app and PostgreSQL. `compose` needs `docker`. Run `cp .env.example .env` and `docker compose up --build` in the project. Works with every combination. The default is no delivery files.
 - `--dir PATH`: parent directory of the project. Missing directories are created. If writing fails, the project directory is cleaned up and those parent directories stay.
 - `--dry-run`: list the files without writing.
 - `--json`: print one JSON object, `{"ok":true,"files":[...]}` or `{"ok":false,"issues":[...]}`. Besides the validation codes, the CLI uses `io` for file system errors and a cancelled prompt, with an empty `field`.
@@ -66,7 +67,7 @@ For Java, `scripts/e2e/run.sh` takes a shell script that runs `exec java -jar <j
 
 ## Planned
 
-Docker and Compose, JWT auth for Rust, the `mvc` architecture for Go, an MCP server, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.
+JWT auth for Rust, the `mvc` architecture for Go, an MCP server, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.
 
 ## Development
 

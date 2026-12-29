@@ -146,3 +146,31 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           PATH="$JAVA_HOME/bin:$PATH" scripts/check-project.sh "$RUNNER_TEMP/ci-java-floor"
+
+  docker-delivery:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: rust
+            args: ""
+          - name: rust-floor-crud
+            args: --language-version 1.94 --example crud
+          - name: go-jwt-crud
+            args: --language go --auth jwt --example crud
+          - name: java-maven
+            args: --language java
+          - name: java-gradle-jpa-crud
+            args: --language java --build-tool gradle --data-access jpa --example crud
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build -q -p sany
+      - name: Create the project with docker and compose
+        run: target/debug/sany create ci-${{ matrix.name }} --yes --delivery docker,compose ${{ matrix.args }} --dir "$RUNNER_TEMP"
+      - name: Start it with compose and run the HTTP checks
+        run: scripts/check-docker.sh "$RUNNER_TEMP/ci-${{ matrix.name }}"
+      - name: Create the project with docker only
+        run: target/debug/sany create ci-${{ matrix.name }}-image --yes --delivery docker ${{ matrix.args }} --dir "$RUNNER_TEMP"
+      - name: Build its image
+        run: docker build -t ci-${{ matrix.name }}-image "$RUNNER_TEMP/ci-${{ matrix.name }}-image"

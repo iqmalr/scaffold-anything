@@ -1,5 +1,5 @@
 id: java/spring-boot
-version: 0.1.0
+version: 0.2.0
 schema_version: "1"
 language_min_version: "21"
 files:
@@ -28,6 +28,12 @@ files:
     binary: true
   - path: .gitattributes
   - path: .gitignore
+  - path: Dockerfile
+    when: "'docker' in delivery"
+  - path: compose.yaml
+    when: "'compose' in delivery"
+  - path: .dockerignore
+    when: "'docker' in delivery"
   - path: .env.example
   - path: pom.xml
     when: build_tool == "maven"

@@ -84,6 +84,7 @@ pub(crate) fn render(dir: &Dir, config: &Config) -> Result<Vec<File>, Error> {
         database_name => &config.stack.database_name,
         example => &config.example,
         auth => &config.auth,
+        delivery => &config.delivery,
         language_version => &config.stack.language_version,
         language_min_version => &manifest.language_min_version,
         build_tool => &config.stack.build_tool,
@@ -452,6 +453,59 @@ mod tests {
         assert!(get(".env.example").contains("\nJWT_SECRET=\n"));
         let go_mod = |files: &[File]| text(files.iter().find(|f| f.path == "go.mod").unwrap());
         assert!(!go_mod(&plain).contains("jwt"));
+    }
+
+    #[test]
+    fn docker_files_follow_the_delivery_choice() {
+        let configs = [
+            "project_name: a",
+            "project_name: a\nstack:\n  language: go",
+            "project_name: a\nstack:\n  language: java\n  build_tool: gradle",
+        ];
+        for yaml in configs {
+            let plain = generate(&config(yaml)).unwrap();
+            let docker = generate(&config(&format!("{yaml}\ndelivery: [docker]"))).unwrap();
+            let both = generate(&config(&format!("{yaml}\ndelivery: [docker, compose]"))).unwrap();
+            for path in ["Dockerfile", ".dockerignore", "compose.yaml"] {
+                assert!(!paths(&plain).contains(&path), "{yaml}: {path}");
+            }
+            assert!(paths(&docker).contains(&"Dockerfile"), "{yaml}");
+            assert!(paths(&docker).contains(&".dockerignore"), "{yaml}");
+            assert!(!paths(&docker).contains(&"compose.yaml"), "{yaml}");
+            assert!(paths(&both).contains(&"compose.yaml"), "{yaml}");
+            let env =
+                |files: &[File]| text(files.iter().find(|f| f.path == ".env.example").unwrap());
+            assert!(!env(&plain).contains("POSTGRES_PASSWORD"));
+            assert!(!env(&docker).contains("POSTGRES_PASSWORD"));
+            assert!(env(&both).contains("\nPOSTGRES_PASSWORD=postgres\n"));
+        }
+    }
+
+    #[test]
+    fn docker_image_follows_the_chosen_version() {
+        let dockerfile = |yaml: &str| {
+            let files = generate(&config(&format!("{yaml}\ndelivery: [docker]"))).unwrap();
+            text(files.iter().find(|f| f.path == "Dockerfile").unwrap())
+        };
+        assert!(dockerfile("project_name: a").starts_with("FROM rust:1-trixie AS build\n"));
+        let pinned = dockerfile("project_name: a\nstack:\n  language_version: \"1.94\"");
+        assert!(pinned.starts_with("FROM rust:1.94-trixie AS build\n"));
+        let go =
+            dockerfile("project_name: a\nstack:\n  language: go\n  language_version: \"1.25\"");
+        assert!(go.starts_with("FROM golang:1.25-trixie AS build\n"));
+        let java = dockerfile("project_name: a\nstack:\n  language: java");
+        assert!(java.starts_with("FROM eclipse-temurin:21-jdk AS build\n"));
+        assert!(java.contains("FROM eclipse-temurin:21-jre\n"));
+    }
+
+    #[test]
+    fn compose_asks_for_the_jwt_secret_only_with_jwt() {
+        let compose = |yaml: &str| {
+            let files = generate(&config(&format!("{yaml}\ndelivery: [docker, compose]"))).unwrap();
+            text(files.iter().find(|f| f.path == "compose.yaml").unwrap())
+        };
+        assert!(!compose("project_name: a").contains("JWT_SECRET"));
+        assert!(compose("project_name: a\nauth: jwt").contains("JWT_SECRET: ${JWT_SECRET:?"));
     }
 
     #[test]

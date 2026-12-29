@@ -204,6 +204,30 @@ fn create_accepts_an_existing_empty_directory() {
 }
 
 #[test]
+fn delivery_adds_the_docker_files() {
+    let dir = scratch("delivery");
+    let files = |delivery: &str| {
+        let (code, stdout, _) = sany(&[
+            "create",
+            "my-api",
+            "--dry-run",
+            "--delivery",
+            delivery,
+            "--dir",
+            dir.to_str().unwrap(),
+        ]);
+        assert_eq!(code, 0);
+        stdout
+    };
+    let docker = files("docker");
+    assert!(docker.lines().any(|l| l == "Dockerfile"), "{docker}");
+    assert!(!docker.lines().any(|l| l == "compose.yaml"), "{docker}");
+    assert!(files("docker,compose").lines().any(|l| l == "compose.yaml"));
+    assert_eq!(sany(&["validate", "my-api", "--delivery", "compose"]).0, 2);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn dry_run_lists_files_and_writes_nothing() {
     let dir = scratch("dry");
     let (code, stdout, _) = sany(&[
