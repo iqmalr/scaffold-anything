@@ -1,0 +1,9 @@
+package {{ package_name }}.domain;
+
+import java.util.Optional;
+
+public interface UserRepository {
+  User create(String email, String passwordHash);
+
+  Optional<Account> findByEmail(String email);
+}

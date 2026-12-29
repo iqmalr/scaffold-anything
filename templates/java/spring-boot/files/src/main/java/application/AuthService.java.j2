@@ -1,0 +1,78 @@
+package {{ package_name }}.application;
+
+import {{ package_name }}.domain.Credentials;
+import {{ package_name }}.domain.InvalidCredentialsException;
+import {{ package_name }}.domain.PasswordHasher;
+import {{ package_name }}.domain.RefreshTokenGenerator;
+import {{ package_name }}.domain.RefreshTokenStore;
+import {{ package_name }}.domain.TokenIssuer;
+import {{ package_name }}.domain.User;
+import {{ package_name }}.domain.UserRepository;
+import java.time.Duration;
+
+public class AuthService {
+  private static final String DUMMY_PASSWORD = "password-for-unknown-emails";
+
+  public record Session(String accessToken, Duration expiresIn, String refreshToken) {}
+
+  private final UserRepository users;
+  private final PasswordHasher hasher;
+  private final TokenIssuer tokens;
+  private final RefreshTokenGenerator refreshTokens;
+  private final RefreshTokenStore refreshStore;
+  private final Duration refreshTtl;
+  private final String dummyHash;
+
+  public AuthService(
+      UserRepository users,
+      PasswordHasher hasher,
+      TokenIssuer tokens,
+      RefreshTokenGenerator refreshTokens,
+      RefreshTokenStore refreshStore,
+      Duration refreshTtl) {
+    this.users = users;
+    this.hasher = hasher;
+    this.tokens = tokens;
+    this.refreshTokens = refreshTokens;
+    this.refreshStore = refreshStore;
+    this.refreshTtl = refreshTtl;
+    this.dummyHash = hasher.hash(DUMMY_PASSWORD);
+  }
+
+  public User register(Credentials credentials) {
+    var valid = credentials.validatedForRegistration();
+    return users.create(valid.email(), hasher.hash(valid.password()));
+  }
+
+  public Session login(Credentials credentials) {
+    var password = credentials.password() == null ? "" : credentials.password();
+    var account = users.findByEmail(Credentials.normalizeEmail(credentials.email()));
+    if (account.isEmpty()) {
+      hasher.matches(dummyHash, password);
+      throw new InvalidCredentialsException();
+    }
+    if (!hasher.matches(account.get().passwordHash(), password)) {
+      throw new InvalidCredentialsException();
+    }
+    return newSession(account.get().user().id());
+  }
+
+  public Session refresh(String refreshToken) {
+    return newSession(refreshStore.consume(refreshTokens.hash(nonNull(refreshToken))));
+  }
+
+  public void logout(String refreshToken) {
+    refreshStore.revoke(refreshTokens.hash(nonNull(refreshToken)));
+  }
+
+  private Session newSession(long userId) {
+    var access = tokens.issue(userId);
+    var refresh = refreshTokens.generate();
+    refreshStore.save(userId, refresh.hash(), refreshTtl);
+    return new Session(access.token(), access.expiresIn(), refresh.token());
+  }
+
+  private static String nonNull(String value) {
+    return value == null ? "" : value;
+  }
+}

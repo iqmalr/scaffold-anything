@@ -1,0 +1,9 @@
+package {{ package_name }}.domain;
+
+import java.time.Duration;
+
+public interface TokenIssuer {
+  Issued issue(long userId);
+
+  record Issued(String token, Duration expiresIn) {}
+}

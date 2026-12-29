@@ -1,0 +1,29 @@
+package {{ package_name }}.infrastructure.security;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class RefreshTokensTest {
+  private final RefreshTokens tokens = new RefreshTokens();
+
+  @Test
+  void tokensAreLongUniqueAndUrlSafe() {
+    var first = tokens.generate();
+    var second = tokens.generate();
+    assertNotEquals(first.token(), second.token());
+    assertEquals(43, first.token().length());
+    assertTrue(first.token().matches("[A-Za-z0-9_-]+"));
+  }
+
+  @Test
+  void theStoredHashIsTheSha256OfTheToken() {
+    var generated = tokens.generate();
+    assertEquals(generated.hash(), tokens.hash(generated.token()));
+    assertEquals(64, generated.hash().length());
+    assertEquals(
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", tokens.hash("abc"));
+  }
+}

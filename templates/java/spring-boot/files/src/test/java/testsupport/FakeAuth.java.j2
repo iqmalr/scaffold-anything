@@ -1,0 +1,122 @@
+package {{ package_name }}.testsupport;
+
+import {{ package_name }}.application.AuthService;
+import {{ package_name }}.domain.Account;
+import {{ package_name }}.domain.EmailTakenException;
+import {{ package_name }}.domain.PasswordHasher;
+import {{ package_name }}.domain.RefreshTokenGenerator;
+import {{ package_name }}.domain.RefreshTokenStore;
+import {{ package_name }}.domain.TokenIssuer;
+import {{ package_name }}.domain.TokenVerifier;
+import {{ package_name }}.domain.UnauthorizedException;
+import {{ package_name }}.domain.User;
+import {{ package_name }}.domain.UserRepository;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+public final class FakeAuth {
+  private FakeAuth() {}
+
+  public static class Users implements UserRepository {
+    private final List<Account> accounts = new ArrayList<>();
+
+    @Override
+    public User create(String email, String passwordHash) {
+      if (accounts.stream().anyMatch(a -> a.user().email().equals(email))) {
+        throw new EmailTakenException();
+      }
+      var user = new User(accounts.size() + 1L, email);
+      accounts.add(new Account(user, passwordHash));
+      return user;
+    }
+
+    @Override
+    public Optional<Account> findByEmail(String email) {
+      return accounts.stream().filter(a -> a.user().email().equals(email)).findFirst();
+    }
+  }
+
+  public static class Hasher implements PasswordHasher {
+    @Override
+    public String hash(String password) {
+      return "hash:" + password;
+    }
+
+    @Override
+    public boolean matches(String hash, String password) {
+      return hash.equals("hash:" + password);
+    }
+  }
+
+  public static class Tokens implements TokenIssuer, TokenVerifier {
+    @Override
+    public Issued issue(long userId) {
+      return new Issued("access-" + userId, Duration.ofMinutes(15));
+    }
+
+    @Override
+    public long verify(String token) {
+      if (!token.startsWith("access-")) {
+        throw new UnauthorizedException();
+      }
+      try {
+        return Long.parseLong(token.substring("access-".length()));
+      } catch (NumberFormatException e) {
+        throw new UnauthorizedException();
+      }
+    }
+  }
+
+  public static class Refresh implements RefreshTokenGenerator, RefreshTokenStore {
+    private final Map<String, long[]> stored = new HashMap<>();
+    private int counter;
+
+    @Override
+    public Generated generate() {
+      var token = "refresh-" + (++counter);
+      return new Generated(token, hash(token));
+    }
+
+    @Override
+    public String hash(String token) {
+      return "sha:" + token;
+    }
+
+    @Override
+    public void save(long userId, String hash, Duration ttl) {
+      stored.put(hash, new long[] {userId, 0});
+    }
+
+    @Override
+    public long consume(String hash) {
+      var entry = stored.get(hash);
+      if (entry == null) {
+        throw new UnauthorizedException();
+      }
+      if (entry[1] == 0) {
+        entry[1] = 1;
+        return entry[0];
+      }
+      stored.values().stream().filter(e -> e[0] == entry[0]).forEach(e -> e[1] = 1);
+      throw new UnauthorizedException();
+    }
+
+    @Override
+    public void revoke(String hash) {
+      var entry = stored.get(hash);
+      if (entry != null) {
+        entry[1] = 1;
+      }
+    }
+  }
+
+  public static AuthService service() {
+    var refresh = new Refresh();
+    return new AuthService(
+        new Users(), new Hasher(), new Tokens(), refresh, refresh, Duration.ofHours(1));
+  }
+}

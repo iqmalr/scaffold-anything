@@ -240,10 +240,7 @@
       "auth": "jwt"
     },
     "expect": {
-      "refuse": {
-        "field": "",
-        "code": "unsupported_combination"
-      }
+      "combination": "java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt"
     }
   }
 ]

@@ -76,9 +76,12 @@ jobs:
           "$sany" create ci-java-sample --yes --language java --dir "$RUNNER_TEMP"
           "$sany" create ci-java-jpa-gradle-crud --yes --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP"
           "$sany" create ci-java-floor --yes --language java --language-version 21 --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-jwt --yes --language java --auth jwt --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-jpa-gradle-crud-jwt --yes --language java --build-tool gradle --data-access jpa --example crud --auth jwt --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/again"
           "$sany" create ci-java-sample --yes --language java --dir "$RUNNER_TEMP/again"
           "$sany" create ci-java-jpa-gradle-crud --yes --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP/again"
+          "$sany" create ci-java-jwt --yes --language java --auth jwt --dir "$RUNNER_TEMP/again"
           "$sany" create ci-sample --yes --dir "$RUNNER_TEMP/again"
           "$sany" create ci-crud --yes --example crud --dir "$RUNNER_TEMP/again"
           "$sany" create ci-rust-jwt --yes --language rust --auth jwt --dir "$RUNNER_TEMP/again"
@@ -95,6 +98,7 @@ jobs:
           diff -r "$RUNNER_TEMP/ci-go-jwt" "$RUNNER_TEMP/again/ci-go-jwt"
           diff -r "$RUNNER_TEMP/ci-java-sample" "$RUNNER_TEMP/again/ci-java-sample"
           diff -r "$RUNNER_TEMP/ci-java-jpa-gradle-crud" "$RUNNER_TEMP/again/ci-java-jpa-gradle-crud"
+          diff -r "$RUNNER_TEMP/ci-java-jwt" "$RUNNER_TEMP/again/ci-java-jwt"
       - name: Gradle wrapper jar matches the published checksum
         run: echo "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  $RUNNER_TEMP/ci-java-jpa-gradle-crud/gradle/wrapper/gradle-wrapper.jar" | sha256sum -c
       - name: Verify the latest project
@@ -148,6 +152,8 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_check'
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_jpa_check'
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_floor_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_jwt_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_jpa_crud_jwt_check'
       - name: Verify the Java project on the newest LTS
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_check
@@ -162,6 +168,14 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           PATH="$JAVA_HOME/bin:$PATH" scripts/check-project.sh "$RUNNER_TEMP/ci-java-floor"
+      - name: Verify the Java project with JWT
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-jwt"
+      - name: Verify the Java project with JWT, JPA, Gradle and crud
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_jpa_crud_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-jpa-gradle-crud-jwt"
 
   docker-delivery:
     runs-on: ubuntu-latest
@@ -179,6 +193,8 @@ jobs:
             args: --language go --auth jwt --example crud
           - name: java-maven
             args: --language java
+          - name: java-jwt-crud
+            args: --language java --auth jwt --example crud
           - name: java-gradle-jpa-crud
             args: --language java --build-tool gradle --data-access jpa --example crud
     steps:

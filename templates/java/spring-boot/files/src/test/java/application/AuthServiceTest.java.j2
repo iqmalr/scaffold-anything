@@ -1,0 +1,77 @@
+package {{ package_name }}.application;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import {{ package_name }}.domain.Credentials;
+import {{ package_name }}.domain.EmailTakenException;
+import {{ package_name }}.domain.InvalidCredentialsException;
+import {{ package_name }}.domain.UnauthorizedException;
+import {{ package_name }}.domain.ValidationException;
+import {{ package_name }}.testsupport.FakeAuth;
+import org.junit.jupiter.api.Test;
+
+class AuthServiceTest {
+  private final AuthService auth = FakeAuth.service();
+
+  private static Credentials credentials(String email, String password) {
+    return new Credentials(email, password);
+  }
+
+  @Test
+  void registersThenLogsIn() {
+    var user = auth.register(credentials(" Ann@Example.com", "password1"));
+    assertEquals("ann@example.com", user.email());
+    var session = auth.login(credentials("ANN@example.com", "password1"));
+    assertEquals("access-1", session.accessToken());
+    assertEquals(900, session.expiresIn().toSeconds());
+  }
+
+  @Test
+  void refusesASecondRegistrationOfTheSameEmail() {
+    auth.register(credentials("ann@example.com", "password1"));
+    assertThrows(
+        EmailTakenException.class,
+        () -> auth.register(credentials("Ann@example.com", "password2")));
+  }
+
+  @Test
+  void validatesBeforeRegistering() {
+    assertThrows(ValidationException.class, () -> auth.register(credentials("nope", "password1")));
+  }
+
+  @Test
+  void aWrongPasswordAndAnUnknownEmailLookTheSame() {
+    auth.register(credentials("ann@example.com", "password1"));
+    assertThrows(
+        InvalidCredentialsException.class,
+        () -> auth.login(credentials("ann@example.com", "wrong-password")));
+    assertThrows(
+        InvalidCredentialsException.class,
+        () -> auth.login(credentials("bob@example.com", "password1")));
+    assertThrows(InvalidCredentialsException.class, () -> auth.login(credentials(null, null)));
+  }
+
+  @Test
+  void aRefreshTokenWorksOnceAndReuseRevokesTheRest() {
+    auth.register(credentials("ann@example.com", "password1"));
+    var first = auth.login(credentials("ann@example.com", "password1"));
+    var second = auth.refresh(first.refreshToken());
+    assertNotEquals(first.refreshToken(), second.refreshToken());
+
+    assertThrows(UnauthorizedException.class, () -> auth.refresh(first.refreshToken()));
+    assertThrows(UnauthorizedException.class, () -> auth.refresh(second.refreshToken()));
+  }
+
+  @Test
+  void logoutRevokesTheTokenAndIgnoresUnknownOnes() {
+    auth.register(credentials("ann@example.com", "password1"));
+    var session = auth.login(credentials("ann@example.com", "password1"));
+    auth.logout(session.refreshToken());
+    auth.logout("never-issued");
+    auth.logout(null);
+    assertThrows(UnauthorizedException.class, () -> auth.refresh(session.refreshToken()));
+    assertThrows(UnauthorizedException.class, () -> auth.refresh(null));
+  }
+}

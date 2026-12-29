@@ -1,0 +1,9 @@
+package {{ package_name }}.domain;
+
+public interface RefreshTokenGenerator {
+  Generated generate();
+
+  String hash(String token);
+
+  record Generated(String token, String hash) {}
+}
