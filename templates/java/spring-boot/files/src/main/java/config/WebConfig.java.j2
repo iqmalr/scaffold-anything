@@ -1,0 +1,23 @@
+package {{ package_name }}.config;
+
+import {{ package_name }}.delivery.BearerTokenInterceptor;
+import {{ package_name }}.domain.TokenVerifier;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+  private final TokenVerifier verifier;
+
+  public WebConfig(TokenVerifier verifier) {
+    this.verifier = verifier;
+  }
+
+  @Override
+  public void addInterceptors(InterceptorRegistry registry) {
+    registry
+        .addInterceptor(new BearerTokenInterceptor(verifier))
+        .addPathPatterns("/api/v1/items", "/api/v1/items/**");
+  }
+}

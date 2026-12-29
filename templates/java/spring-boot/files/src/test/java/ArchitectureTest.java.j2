@@ -40,7 +40,9 @@ class ArchitectureTest {
           .onlyDependOnClassesThat()
           .resideInAnyPackage(
               "java..",
-              "org.slf4j..",
+              {% if auth == "jwt" %}"com.fasterxml.jackson.annotation..",
+              "jakarta.servlet..",
+              {% endif %}"org.slf4j..",
               "org.springframework..",
               "tools.jackson..",
               ROOT + ".delivery..",
@@ -56,8 +58,10 @@ class ArchitectureTest {
           .onlyDependOnClassesThat()
           .resideInAnyPackage(
               "java..",
-              "jakarta.persistence..",
-              "org.springframework..",
+              {% if auth == "jwt" %}"com.nimbusds..",
+              {% endif %}"jakarta.persistence..",
+              {% if auth == "jwt" %}"org.slf4j..",
+              {% endif %}"org.springframework..",
               ROOT + ".infrastructure..",
               ROOT + ".domain..");
 }

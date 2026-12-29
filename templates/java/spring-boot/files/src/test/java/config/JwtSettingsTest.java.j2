@@ -1,0 +1,41 @@
+package {{ package_name }}.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.time.Duration;
+import org.junit.jupiter.api.Test;
+
+class JwtSettingsTest {
+  private static final String SECRET = "0123456789-0123456789-0123456789";
+
+  @Test
+  void usesTheDefaultsWhenTheDurationsAreBlank() {
+    var settings = JwtSettings.parse(SECRET, "", null);
+    assertEquals(Duration.ofMinutes(15), settings.accessTtl());
+    assertEquals(Duration.ofDays(7), settings.refreshTtl());
+  }
+
+  @Test
+  void readsDurationsWithAUnit() {
+    var settings = JwtSettings.parse(SECRET, "30s", "168h");
+    assertEquals(Duration.ofSeconds(30), settings.accessTtl());
+    assertEquals(Duration.ofHours(168), settings.refreshTtl());
+  }
+
+  @Test
+  void requiresASecretOfAtLeast32Bytes() {
+    assertThrows(IllegalStateException.class, () -> JwtSettings.parse("", "", ""));
+    assertThrows(IllegalStateException.class, () -> JwtSettings.parse(null, "", ""));
+    assertThrows(IllegalStateException.class, () -> JwtSettings.parse("a".repeat(31), "", ""));
+  }
+
+  @Test
+  void refusesBadDurations() {
+    for (var raw : new String[] {"banana", "0s", "-5m", "25h"}) {
+      assertThrows(IllegalStateException.class, () -> JwtSettings.parse(SECRET, raw, ""), raw);
+    }
+    assertThrows(IllegalStateException.class, () -> JwtSettings.parse(SECRET, "", "31d"));
+    assertThrows(IllegalStateException.class, () -> JwtSettings.parse(SECRET, "2h", "1h"));
+  }
+}

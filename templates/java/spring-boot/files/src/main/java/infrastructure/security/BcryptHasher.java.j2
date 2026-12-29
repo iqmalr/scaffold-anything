@@ -1,0 +1,29 @@
+package {{ package_name }}.infrastructure.security;
+
+import {{ package_name }}.domain.PasswordHasher;
+import java.nio.charset.StandardCharsets;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+public class BcryptHasher implements PasswordHasher {
+  public static final int DEFAULT_COST = 12;
+  private static final int MAX_PASSWORD_BYTES = 72;
+
+  private final BCryptPasswordEncoder encoder;
+
+  public BcryptHasher(int cost) {
+    this.encoder = new BCryptPasswordEncoder(cost);
+  }
+
+  @Override
+  public String hash(String password) {
+    return encoder.encode(password);
+  }
+
+  @Override
+  public boolean matches(String hash, String password) {
+    if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+      return false;
+    }
+    return encoder.matches(password, hash);
+  }
+}

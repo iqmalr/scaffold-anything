@@ -790,11 +790,21 @@ mod tests {
     }
 
     #[test]
-    fn java_with_jwt_is_an_unsupported_combination() {
-        let found = codes(resolve(raw(
-            "project_name: a\nauth: jwt\nstack:\n  language: java",
-        )));
-        assert_eq!(found, [(String::new(), Code::UnsupportedCombination)]);
+    fn auth_jwt_with_java_selects_the_java_combinations() {
+        let java = "project_name: a\nauth: jwt\nstack:\n  language: java";
+        let minimal = resolve(raw(java)).unwrap();
+        assert_eq!(
+            minimal.combination,
+            "java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt"
+        );
+        let crud = resolve(raw(&format!(
+            "{java}\n  data_access: jpa\n  build_tool: gradle\nexample: crud"
+        )))
+        .unwrap();
+        assert_eq!(
+            crud.combination,
+            "java-spring-boot-postgres-jpa-gradle-clean-crud-jwt"
+        );
     }
 
     #[test]

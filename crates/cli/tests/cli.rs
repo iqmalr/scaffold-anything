@@ -344,7 +344,7 @@ fn auth_jwt_writes_the_auth_files_and_is_recorded_in_sany_yaml() {
 }
 
 #[test]
-fn auth_jwt_with_java_exits_2_and_writes_nothing() {
+fn auth_jwt_with_java_writes_the_auth_migrations() {
     let dir = scratch("auth-java");
     let parent = dir.to_str().unwrap();
     let args = [
@@ -358,8 +358,10 @@ fn auth_jwt_with_java_exits_2_and_writes_nothing() {
         parent,
     ];
     let (code, _, err) = sany(&args);
-    assert_eq!(code, 2, "{err}");
-    assert!(!dir.join("my-api").exists());
+    assert_eq!(code, 0, "{err}");
+    let migrations = dir.join("my-api/src/main/resources/db/migration");
+    assert!(migrations.join("V2__create_users.sql").exists());
+    assert!(migrations.join("V3__create_refresh_tokens.sql").exists());
     fs::remove_dir_all(&dir).unwrap();
 }
 

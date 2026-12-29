@@ -1,7 +1,16 @@
 package {{ package_name }}.config;
 
-import {{ package_name }}.application.ItemService;
+{% if auth == "jwt" %}import {{ package_name }}.application.AuthService;
+{% endif %}import {{ package_name }}.application.ItemService;
 import {{ package_name }}.domain.ItemRepository;
+{%- if auth == "jwt" %}
+import {{ package_name }}.domain.RefreshTokenStore;
+import {{ package_name }}.domain.UserRepository;
+import {{ package_name }}.infrastructure.security.BcryptHasher;
+import {{ package_name }}.infrastructure.security.JwtTokens;
+import {{ package_name }}.infrastructure.security.RefreshTokens;
+import java.nio.charset.StandardCharsets;
+{%- endif %}
 import javax.sql.DataSource;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.jdbc.DataSourceBuilder;
@@ -24,4 +33,34 @@ public class AppConfig {
   ItemService itemService(ItemRepository repository) {
     return new ItemService(repository);
   }
+{%- if auth == "jwt" %}
+
+  @Bean
+  JwtSettings jwtSettings(
+      @Value("${JWT_SECRET:}") String secret,
+      @Value("${JWT_TTL:}") String accessTtl,
+      @Value("${JWT_REFRESH_TTL:}") String refreshTtl) {
+    return JwtSettings.parse(secret, accessTtl, refreshTtl);
+  }
+
+  @Bean
+  JwtTokens jwtTokens(JwtSettings settings) {
+    return new JwtTokens(settings.secret().getBytes(StandardCharsets.UTF_8), settings.accessTtl());
+  }
+
+  @Bean
+  AuthService authService(
+      UserRepository users,
+      JwtTokens tokens,
+      RefreshTokenStore refreshStore,
+      JwtSettings settings) {
+    return new AuthService(
+        users,
+        new BcryptHasher(BcryptHasher.DEFAULT_COST),
+        tokens,
+        new RefreshTokens(),
+        refreshStore,
+        settings.refreshTtl());
+  }
+{%- endif %}
 }

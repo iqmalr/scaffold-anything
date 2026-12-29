@@ -1,0 +1,145 @@
+package {{ package_name }}.delivery;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import {{ package_name }}.application.AuthService;
+import {{ package_name }}.domain.TokenVerifier;
+import {{ package_name }}.testsupport.FakeAuth;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+@WebMvcTest(AuthController.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+@Import(AuthControllerTest.Wiring.class)
+class AuthControllerTest {
+  @TestConfiguration
+  static class Wiring {
+    @Bean
+    AuthService authService() {
+      return FakeAuth.service();
+    }
+
+    @Bean
+    TokenVerifier tokenVerifier() {
+      return new FakeAuth.Tokens();
+    }
+  }
+
+  @Autowired private MockMvc mvc;
+
+  private ResultActions send(String path, String body) throws Exception {
+    return mvc.perform(
+        post("/api/v1/auth/" + path).contentType(MediaType.APPLICATION_JSON).content(body));
+  }
+
+  private static String credentials(String email, String password) {
+    return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+  }
+
+  @Test
+  void registersAndLogsIn() throws Exception {
+    send("register", credentials("Ann@Example.com", "password1"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").value(1))
+        .andExpect(jsonPath("$.email").value("ann@example.com"))
+        .andExpect(jsonPath("$.password").doesNotExist());
+    send("login", credentials("ann@example.com", "password1"))
+        .andExpect(status().isOk())
+        .andExpect(header().string("Cache-Control", "no-store"))
+        .andExpect(jsonPath("$.access_token").value("access-1"))
+        .andExpect(jsonPath("$.token_type").value("Bearer"))
+        .andExpect(jsonPath("$.expires_in").value(900))
+        .andExpect(jsonPath("$.refresh_token").isString());
+  }
+
+  @Test
+  void answersEachFailureWithItsOwnCode() throws Exception {
+    send("register", credentials("nope", "password1"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    send("register", credentials("ann@example.com", "password1")).andExpect(status().isCreated());
+    send("register", credentials("ann@example.com", "password2"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error.code").value("email_taken"));
+    send("login", credentials("ann@example.com", "wrong-password"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error.code").value("invalid_credentials"));
+    send("login", credentials("bob@example.com", "password1"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error.code").value("invalid_credentials"));
+  }
+
+  @Test
+  void refreshRotatesAndLogoutRevokes() throws Exception {
+    send("register", credentials("ann@example.com", "password1")).andExpect(status().isCreated());
+    var login =
+        send("login", credentials("ann@example.com", "password1")).andReturn().getResponse();
+    var first = new tools.jackson.databind.ObjectMapper().readTree(login.getContentAsString());
+    var token = first.get("refresh_token").asString();
+
+    var refreshed =
+        send("refresh", "{\"refresh_token\":\"" + token + "\"}")
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andReturn()
+            .getResponse();
+    var next =
+        new tools.jackson.databind.ObjectMapper()
+            .readTree(refreshed.getContentAsString())
+            .get("refresh_token")
+            .asString();
+
+    send("refresh", "{\"refresh_token\":\"" + token + "\"}")
+        .andExpect(status().isUnauthorized())
+        .andExpect(header().string("WWW-Authenticate", "Bearer"))
+        .andExpect(jsonPath("$.error.code").value("unauthorized"));
+    send("refresh", "{\"refresh_token\":\"" + next + "\"}").andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void logoutAlwaysAnswersNoContentForARefreshTokenBody() throws Exception {
+    send("logout", "{\"refresh_token\":\"never-issued\"}").andExpect(status().isNoContent());
+    send("logout", "{}").andExpect(status().isNoContent());
+  }
+
+  @Test
+  void rejectsBadBodies() throws Exception {
+    for (var body :
+        new String[] {
+          "{\"email\":\"a@b.co\",\"password\":\"password1\",\"extra\":1}",
+          "{\"email\":1,\"password\":\"password1\"}",
+          "nope",
+          ""
+        }) {
+      send("register", body)
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("invalid_request"));
+    }
+    send("refresh", "{\"refresh_token\":\"a\",\"extra\":1}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("invalid_request"));
+  }
+
+  @Test
+  void capsTheBodyAt64KiB() throws Exception {
+    var big = "x".repeat(70_000);
+    send("register", credentials("ann@example.com", big))
+        .andExpect(status().is(413))
+        .andExpect(jsonPath("$.error.code").value("invalid_request"));
+    var atTheLimit = "{\"email\":\"ann@example.com\",\"password\":\"" + "x".repeat(65_400) + "\"}";
+    send("register", atTheLimit)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"));
+  }
+}

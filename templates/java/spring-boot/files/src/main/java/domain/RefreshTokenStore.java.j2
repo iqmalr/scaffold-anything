@@ -1,0 +1,11 @@
+package {{ package_name }}.domain;
+
+import java.time.Duration;
+
+public interface RefreshTokenStore {
+  void save(long userId, String hash, Duration ttl);
+
+  long consume(String hash);
+
+  void revoke(String hash);
+}
