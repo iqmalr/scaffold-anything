@@ -1,6 +1,6 @@
 use std::io::{IsTerminal, stdin, stdout};
 
-use inquire::{Confirm, MultiSelect, Select, Text, validator::Validation};
+use inquire::{Confirm, MultiSelect, Select, Text, list_option::ListOption, validator::Validation};
 use sany_core::{Config, RawConfig, Status};
 
 use crate::failure::Failure;
@@ -115,7 +115,16 @@ fn choose(raw: &RawConfig, field: &str) -> Result<Vec<String>, Failure> {
         return Ok(Vec::new());
     }
     if options.multi {
-        let mut prompt = MultiSelect::new(field, selectable).with_default(&defaults);
+        let (checked, name) = (raw.clone(), field.to_string());
+        let mut prompt = MultiSelect::new(field, selectable)
+            .with_default(&defaults)
+            .with_validator(move |answer: &[ListOption<&String>]| {
+                let values = answer.iter().map(|o| o.value.to_string()).collect();
+                Ok(match refusal_of(&checked, &name, values) {
+                    Some(message) => Validation::Invalid(message.into()),
+                    None => Validation::Valid,
+                })
+            });
         if !planned.is_empty() {
             prompt = prompt.with_help_message(&help);
         }
@@ -155,11 +164,15 @@ fn text_with_help(
 }
 
 fn refusal(raw: &RawConfig, field: &str, value: &str) -> Option<String> {
+    refusal_of(raw, field, vec![value.to_string()])
+}
+
+fn refusal_of(raw: &RawConfig, field: &str, values: Vec<String>) -> Option<String> {
     let mut probe = raw.clone();
     if probe.get("project_name").is_none() {
         probe.set("project_name", vec!["probe".into()]).ok()?;
     }
-    probe.set(field, vec![value.to_string()]).ok()?;
+    probe.set(field, values).ok()?;
     sany_core::resolve(probe)
         .err()?
         .into_iter()
@@ -212,6 +225,15 @@ mod tests {
     fn refusal_rejects_a_bad_name_before_a_name_exists() {
         assert!(refusal(&RawConfig::default(), "project_name", "Bad_Name").is_some());
         assert!(refusal(&RawConfig::default(), "project_name", "my-api").is_none());
+    }
+
+    #[test]
+    fn refusal_says_compose_needs_docker() {
+        let raw = raw("my-api");
+        let message = refusal_of(&raw, "delivery", vec!["compose".into()]).unwrap();
+        assert!(message.contains("docker"), "{message}");
+        assert!(refusal_of(&raw, "delivery", vec!["compose".into(), "docker".into()]).is_none());
+        assert!(refusal_of(&raw, "delivery", Vec::new()).is_none());
     }
 
     #[test]

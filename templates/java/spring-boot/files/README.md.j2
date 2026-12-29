@@ -31,6 +31,27 @@ The packaged application is `{% if build_tool == "gradle" %}build/libs{% else %}
 | `DATABASE_URL` | yes | none |
 | `HOST` | no | `127.0.0.1` |
 | `PORT` | no | `3000` |
+{%- if "docker" in delivery %}
+
+## Docker
+{%- if "compose" in delivery %}
+
+```bash
+cp .env.example .env{% if auth == "jwt" %}   # then set JWT_SECRET in .env{% endif %}
+docker compose up --build
+```
+
+The API listens on `localhost:3000`; `PORT` in `.env` changes the host port. PostgreSQL runs in the `db` service and keeps its data in the `db-data` volume; `POSTGRES_PASSWORD` in `.env` changes its password. `docker compose down` stops both, and `docker compose down -v` also deletes the data.
+{%- else %}
+
+```bash
+docker build -t {{ project_name }} .
+docker run --rm -p 3000:3000 -e DATABASE_URL=postgres://user:password@host:5432/{{ database_name }}{% if auth == "jwt" %} -e JWT_SECRET=...{% endif %} {{ project_name }}
+```
+
+`DATABASE_URL` must point at a PostgreSQL server the container can reach. Add `compose` to `--delivery` to get a `compose.yaml` with the database included.
+{%- endif %}
+{%- endif %}
 
 ## Test and format
 

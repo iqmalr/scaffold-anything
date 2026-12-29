@@ -42,12 +42,9 @@ pub fn options(partial: &RawConfig, field: &str) -> Result<Options, Error> {
                 .iter()
                 .chain(LIST_DIMENSIONS.iter())
                 .filter(|f| **f != field)
-                .all(|f| match (partial.get(f), combo.values.get(*f)) {
-                    (Some(answer), Some(values)) => {
-                        answer.iter().map(String::as_str).collect::<BTreeSet<_>>()
-                            == values.as_set()
-                    }
-                    _ => true,
+                .all(|f| match partial.get(f) {
+                    Some(answer) => combo.allows(f, &answer.iter().map(String::as_str).collect()),
+                    None => true,
                 })
         })
         .collect();
@@ -188,8 +185,24 @@ mod tests {
         assert_eq!(
             values(&delivery),
             [
-                ("compose", Status::Planned, false),
-                ("docker", Status::Planned, false)
+                ("compose", Status::Supported, false),
+                ("docker", Status::Supported, false)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_delivery_answer_keeps_the_later_steps_open() {
+        let mut partial = RawConfig::default();
+        partial
+            .set("delivery", vec!["docker".into(), "compose".into()])
+            .unwrap();
+        let auth = options(&partial, "auth").unwrap();
+        assert_eq!(
+            values(&auth),
+            [
+                ("jwt", Status::Supported, false),
+                ("none", Status::Supported, true)
             ]
         );
     }

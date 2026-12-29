@@ -1,11 +1,17 @@
 id: rust/axum
-version: 0.2.1
+version: 0.3.0
 schema_version: "1"
 language_min_version: "1.94"   # lowest toolchain CI proves; also written to Cargo.toml as rust-version
 files:
+  - path: .dockerignore
+    when: "'docker' in delivery"
   - path: .env.example
   - path: .gitattributes
   - path: .gitignore
+  - path: Dockerfile
+    when: "'docker' in delivery"
+  - path: compose.yaml
+    when: "'compose' in delivery"
   - path: Cargo.lock
   - path: Cargo.toml
   - path: README.md

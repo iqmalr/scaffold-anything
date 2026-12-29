@@ -179,6 +179,7 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
         }
         values.sort();
         values.dedup();
+        issues.extend(missing_requirements(reg, field, &values));
         values
     };
     let communication = list("communication", &mut issues);
@@ -328,6 +329,28 @@ fn default_for(reg: &Registry, partial: &RawConfig, field: &str) -> Option<Strin
         .or_else(|| reg.defaults(field).into_iter().next())
 }
 
+fn missing_requirements(reg: &Registry, field: &str, chosen: &[String]) -> Vec<Issue> {
+    let Some(known) = reg.dimensions.get(field) else {
+        return Vec::new();
+    };
+    chosen
+        .iter()
+        .filter_map(|value| known.get(value).map(|info| (value, info)))
+        .flat_map(|(value, info)| {
+            info.requires
+                .iter()
+                .filter(|needed| !chosen.contains(needed))
+                .map(move |needed| {
+                    Issue::new(
+                        field,
+                        Code::UnsupportedCombination,
+                        format!("\"{value}\" needs \"{needed}\" as well"),
+                    )
+                })
+        })
+        .collect()
+}
+
 fn check_value(reg: &Registry, field: &str, value: &str) -> Option<Issue> {
     let known = reg.dimensions.get(field)?;
     let supported = reg.values_with(field, Status::Supported);
@@ -377,12 +400,7 @@ fn find_combination<'a>(
         SCALAR_DIMENSIONS
             .iter()
             .chain(LIST_DIMENSIONS.iter())
-            .all(|field| {
-                combo
-                    .values
-                    .get(*field)
-                    .is_some_and(|v| v.as_set() == wanted(field))
-            })
+            .all(|field| combo.allows(field, &wanted(field)))
     })
 }
 
@@ -612,9 +630,25 @@ mod tests {
     }
 
     #[test]
-    fn delivery_docker_is_planned() {
-        let found = codes(resolve(raw("project_name: a\ndelivery: [docker]")));
-        assert_eq!(found, [("delivery".to_string(), Code::NotSupportedYet)]);
+    fn delivery_does_not_change_the_combination() {
+        for delivery in ["[]", "[docker]", "[docker, compose]"] {
+            let c = resolve(raw(&format!(
+                "project_name: a\nexample: crud\ndelivery: {delivery}"
+            )))
+            .unwrap();
+            assert_eq!(c.combination, "rust-axum-postgres-sqlx-clean-crud");
+        }
+    }
+
+    #[test]
+    fn compose_needs_docker() {
+        let found = codes(resolve(raw("project_name: a\ndelivery: [compose]")));
+        assert_eq!(
+            found,
+            [("delivery".to_string(), Code::UnsupportedCombination)]
+        );
+        let ok = resolve(raw("project_name: a\ndelivery: [compose, docker]")).unwrap();
+        assert_eq!(ok.delivery, ["compose", "docker"]);
     }
 
     #[test]

@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::TEMPLATES;
 
+pub(crate) const OPTIONAL_DIMENSION: &str = "delivery";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
@@ -18,6 +20,8 @@ pub(crate) struct ValueInfo {
     pub status: Status,
     #[serde(default)]
     pub default: bool,
+    #[serde(default)]
+    pub requires: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -42,6 +46,19 @@ pub struct Combination {
     pub id: String,
     pub template: String,
     pub values: BTreeMap<String, Values>,
+}
+
+impl Combination {
+    pub(crate) fn allows(&self, field: &str, answer: &BTreeSet<&str>) -> bool {
+        self.values.get(field).is_some_and(|values| {
+            let allowed = values.as_set();
+            if field == OPTIONAL_DIMENSION {
+                answer.is_subset(&allowed)
+            } else {
+                *answer == allowed
+            }
+        })
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -109,6 +126,16 @@ mod tests {
         for (field, values) in &reg.dimensions {
             let defaults = values.values().filter(|v| v.default).count();
             assert!(defaults <= 1, "{field} has more than one default");
+        }
+        for (field, values) in &reg.dimensions {
+            for (value, info) in values {
+                for needed in &info.requires {
+                    assert!(
+                        values.contains_key(needed),
+                        "{field}={value} requires unknown value {needed}"
+                    );
+                }
+            }
         }
         for combo in &reg.combinations {
             assert!(
