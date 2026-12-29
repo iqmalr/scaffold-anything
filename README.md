@@ -65,9 +65,27 @@ Fourteen combinations, all PostgreSQL, REST, Clean Architecture, single service.
 
 For Java, `scripts/e2e/run.sh` takes a shell script that runs `exec java -jar <jar>` as the server binary.
 
+## MCP server
+
+`sany-mcp` lets an AI client use the same generator over stdio.
+
+```bash
+cargo install --git https://github.com/iqmalr/scaffold-anything sany-mcp
+claude mcp add sany -- sany-mcp
+```
+
+| Tool | What it does |
+|---|---|
+| `list_languages`, `list_frameworks` | Choices with `supported`, `planned` and `default`. An optional partial `config` narrows them to what fits earlier choices. |
+| `validate_config` | Writes nothing. Returns `{"ok":true,"combination":...}` or the issues with `field`, `code`, `message` and `allowed`, as `sany validate --json` does. |
+| `get_template` | Writes nothing. Returns the resolved config, the template and its version, and the file paths. |
+| `generate_project` | Writes `<dir>/<project_name>`. `dir` must be absolute. It refuses a non-empty target and removes what a failed write created. |
+
+The `config` argument has the same fields as `sany.yaml`.
+
 ## Planned
 
-JWT auth for Rust, the `mvc` architecture for Go, an MCP server, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.
+JWT auth for Rust, the `mvc` architecture for Go, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.
 
 ## Development
 
