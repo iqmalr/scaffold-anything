@@ -2,14 +2,11 @@ mod failure;
 mod fields;
 mod wizard;
 
-use std::{
-    fs, io,
-    path::{Component, Path, PathBuf},
-    process::ExitCode,
-};
+use std::{path::PathBuf, process::ExitCode};
 
 use clap::{Parser, Subcommand};
 use sany_core::{Config, File, Values};
+use sany_write::{with_manifest, write_project};
 use serde_json::json;
 
 use failure::Failure;
@@ -77,15 +74,14 @@ fn main() -> ExitCode {
                 }
                 Err(failure) => Err(failure),
             };
-            let outcome = raw.and_then(plan).and_then(|(config, mut files)| {
-                files.push(manifest_file(&config)?);
-                files.sort_by(|a, b| a.path.cmp(&b.path));
+            let outcome = raw.and_then(plan).and_then(|(config, files)| {
+                let files = with_manifest(&config, files).map_err(io_failure)?;
                 if dry_run {
                     let listing: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
                     return Ok((listing.join("\n"), files));
                 }
                 let target = dir.join(&config.project_name);
-                write_project(&target, &files)?;
+                write_project(&target, &files).map_err(io_failure)?;
                 let summary = format!("created {} files in {}", files.len(), target.display());
                 Ok((summary, files))
             });
@@ -125,72 +121,8 @@ fn report(outcome: Result<(String, Vec<File>), Failure>, as_json: bool) -> ExitC
     }
 }
 
-fn manifest_file(config: &Config) -> Result<File, Failure> {
-    let version =
-        sany_core::template_version(&config.template).map_err(|e| Failure::Io(e.to_string()))?;
-    let body = serde_norway::to_string(config).map_err(|e| Failure::Io(e.to_string()))?;
-    Ok(File {
-        path: "sany.yaml".to_string(),
-        content: format!("# template: {}@{version}\n{body}", config.template).into_bytes(),
-        executable: false,
-    })
-}
-
-fn write_project(target: &Path, files: &[File]) -> Result<(), Failure> {
-    let existed = target.exists();
-    if existed && !is_empty_dir(target) {
-        return Err(Failure::Io(format!(
-            "{} exists and is not an empty directory",
-            target.display()
-        )));
-    }
-    write_files(target, files).map_err(|e| {
-        let _ = fs::remove_dir_all(target);
-        if existed {
-            let _ = fs::create_dir(target);
-        }
-        Failure::Io(format!("cannot write {}: {e}", target.display()))
-    })
-}
-
-fn is_empty_dir(path: &Path) -> bool {
-    fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
-}
-
-fn write_files(target: &Path, files: &[File]) -> io::Result<()> {
-    for file in files {
-        let relative = Path::new(&file.path);
-        if !relative
-            .components()
-            .all(|c| matches!(c, Component::Normal(_)))
-        {
-            return Err(io::Error::other(format!("unsafe path {}", file.path)));
-        }
-        let path = target.join(relative);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(&path, &file.content)?;
-        if file.executable {
-            make_executable(&path)?;
-        }
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn make_executable(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-
-    let mut permissions = fs::metadata(path)?.permissions();
-    let mode = permissions.mode();
-    permissions.set_mode(mode | (mode & 0o444) >> 2);
-    fs::set_permissions(path, permissions)
-}
-
-#[cfg(not(unix))]
-fn make_executable(_: &Path) -> io::Result<()> {
-    Ok(())
+fn io_failure(error: sany_write::WriteError) -> Failure {
+    Failure::Io(error.to_string())
 }
 
 fn issues(failure: &Failure) -> serde_json::Value {
@@ -213,46 +145,5 @@ fn list() {
             })
             .collect();
         println!("{}\t{}", combination.id, values.join(" "));
-    }
-}
-
-#[cfg(all(test, unix))]
-mod tests {
-    use std::os::unix::fs::PermissionsExt;
-
-    use super::*;
-
-    #[test]
-    fn only_executable_files_get_the_executable_bit() {
-        let dir = std::env::temp_dir().join(format!("sany-exec-{}", std::process::id()));
-        let files = [("run.sh", true), ("plain.txt", false)].map(|(path, executable)| File {
-            path: path.to_string(),
-            content: b"x".to_vec(),
-            executable,
-        });
-        write_files(&dir, &files).unwrap();
-        let mode = |p: &str| fs::metadata(dir.join(p)).unwrap().permissions().mode();
-        assert_ne!(mode("run.sh") & 0o100, 0);
-        assert_eq!(mode("plain.txt") & 0o111, 0);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn a_failed_write_removes_only_what_the_run_wrote() {
-        let dir = std::env::temp_dir().join(format!("sany-cleanup-{}", std::process::id()));
-        let files = ["a", "a/b"].map(|path| File {
-            path: path.to_string(),
-            content: b"x".to_vec(),
-            executable: false,
-        });
-        let fresh = dir.join("parent/fresh");
-        assert!(write_project(&fresh, &files).is_err());
-        assert!(!fresh.exists());
-        assert!(dir.join("parent").is_dir());
-        let empty = dir.join("empty");
-        fs::create_dir_all(&empty).unwrap();
-        assert!(write_project(&empty, &files).is_err());
-        assert!(is_empty_dir(&empty));
-        fs::remove_dir_all(&dir).unwrap();
     }
 }

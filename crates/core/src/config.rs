@@ -20,6 +20,7 @@ pub(crate) const DEFAULT_GROUP_ID: &str = "com.example";
 pub(crate) const LIST_DIMENSIONS: [&str; 2] = ["communication", "delivery"];
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct RawConfig {
     #[serde(
@@ -49,6 +50,7 @@ pub struct RawConfig {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct RawStack {
     #[serde(default, skip_serializing_if = "Option::is_none")]
