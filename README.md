@@ -83,6 +83,18 @@ claude mcp add sany -- sany-mcp
 
 The `config` argument has the same fields as `sany.yaml`.
 
+## Claude Code skill
+
+The skill tells Claude Code how to turn a request such as "a Go API with login and Docker" into a validated `sany` configuration, generate the project, run the checks and report the result. It uses the MCP server when it is connected and the `sany` CLI otherwise.
+
+```bash
+mkdir -p ~/.claude/skills/scaffold-anything
+curl -fsSL https://raw.githubusercontent.com/iqmalr/scaffold-anything/main/integrations/claude-code/skills/scaffold-anything/SKILL.md \
+  -o ~/.claude/skills/scaffold-anything/SKILL.md
+```
+
+The skill refuses what the registry does not support (another language, MySQL, Kubernetes) and asks instead of substituting. `integrations/claude-code/requests.json` holds sixteen written requests with the expected combination or refusal. `cargo test` checks them against the registry, so a registry change that breaks one fails the build.
+
 ## Planned
 
 JWT auth for Rust, the `mvc` architecture for Go, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.

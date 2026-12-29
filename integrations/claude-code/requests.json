@@ -1,0 +1,236 @@
+[
+  {
+    "request": "Buatkan REST API Rust pakai Axum dan Postgres",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      }
+    },
+    "expect": {
+      "combination": "rust-axum-postgres-sqlx-clean-minimal"
+    }
+  },
+  {
+    "request": "Bikin API Go pakai Gin, dengan CRUD lengkap",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "example": "crud"
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-clean-crud"
+    }
+  },
+  {
+    "request": "Go backend with login and JWT tokens",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "auth": "jwt"
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-clean-minimal-jwt"
+    }
+  },
+  {
+    "request": "Spring Boot project with Gradle and JPA, CRUD example",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java",
+        "build_tool": "gradle",
+        "data_access": "jpa"
+      },
+      "example": "crud"
+    },
+    "expect": {
+      "combination": "java-spring-boot-postgres-jpa-gradle-clean-crud"
+    }
+  },
+  {
+    "request": "Java API, just the defaults",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java"
+      }
+    },
+    "expect": {
+      "combination": "java-spring-boot-postgres-jdbc-maven-clean-minimal"
+    }
+  },
+  {
+    "request": "Rust API with Dockerfile and docker-compose",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "delivery": [
+        "docker",
+        "compose"
+      ]
+    },
+    "expect": {
+      "combination": "rust-axum-postgres-sqlx-clean-minimal"
+    }
+  },
+  {
+    "request": "buat API pake rus",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      }
+    },
+    "expect": {
+      "combination": "rust-axum-postgres-sqlx-clean-minimal"
+    }
+  },
+  {
+    "request": "Go API pinned to Go 1.26",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go",
+        "language_version": "1.26"
+      }
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-clean-minimal"
+    }
+  },
+  {
+    "request": "Bikin backend FastAPI pakai Python",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "python"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "stack.language",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "TypeScript Express API please",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "typescript"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "stack.language",
+        "code": "not_supported_yet"
+      }
+    }
+  },
+  {
+    "request": "Go API with MySQL",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go",
+        "database": "mysql"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "stack.database",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "Rust API with JWT login",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "auth": "jwt"
+    },
+    "expect": {
+      "refuse": {
+        "field": "",
+        "code": "unsupported_combination"
+      }
+    }
+  },
+  {
+    "request": "Go service using JPA",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go",
+        "data_access": "jpa"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "",
+        "code": "unsupported_combination"
+      }
+    }
+  },
+  {
+    "request": "Buat microservices Rust dengan gRPC",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "system_style": "microservices"
+    },
+    "expect": {
+      "refuse": {
+        "field": "system_style",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "Buatkan Rust API lengkap dengan manifest Kubernetes",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "delivery": [
+        "kubernetes"
+      ]
+    },
+    "expect": {
+      "refuse": {
+        "field": "delivery",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "Rust API on Rust 1.80",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust",
+        "language_version": "1.80"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "stack.language_version",
+        "code": "below_minimum"
+      }
+    }
+  }
+]
