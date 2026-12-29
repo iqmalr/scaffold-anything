@@ -1,3 +1,4 @@
-pub mod error;
+{% if auth == "jwt" %}pub mod auth;
+{% endif %}pub mod error;
 pub mod item;
 pub mod repository;

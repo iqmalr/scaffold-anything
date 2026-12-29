@@ -1,0 +1,358 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::domain::auth::{
+    Credentials, PasswordHasher, RefreshTokenGenerator, RefreshTokenStore, TokenIssuer, User,
+    UserRepository, normalize_email,
+};
+use crate::domain::error::DomainError;
+
+const DUMMY_PASSWORD: &str = "password-for-unknown-emails";
+
+#[derive(Debug, Clone)]
+pub struct Session {
+    pub access_token: String,
+    pub expires_in: Duration,
+    pub refresh_token: String,
+}
+
+pub struct AuthDependencies {
+    pub users: Arc<dyn UserRepository>,
+    pub hasher: Arc<dyn PasswordHasher>,
+    pub tokens: Arc<dyn TokenIssuer>,
+    pub refresh_tokens: Arc<dyn RefreshTokenGenerator>,
+    pub refresh_store: Arc<dyn RefreshTokenStore>,
+    pub refresh_ttl: Duration,
+}
+
+#[derive(Clone)]
+pub struct AuthService {
+    users: Arc<dyn UserRepository>,
+    hasher: Arc<dyn PasswordHasher>,
+    tokens: Arc<dyn TokenIssuer>,
+    refresh_tokens: Arc<dyn RefreshTokenGenerator>,
+    refresh_store: Arc<dyn RefreshTokenStore>,
+    refresh_ttl: Duration,
+    dummy_hash: Arc<str>,
+}
+
+impl AuthService {
+    pub async fn new(deps: AuthDependencies) -> Result<Self, DomainError> {
+        let dummy_hash = deps.hasher.hash(DUMMY_PASSWORD).await?;
+        Ok(Self::with_dummy_hash(deps, dummy_hash))
+    }
+
+    fn with_dummy_hash(deps: AuthDependencies, dummy_hash: String) -> Self {
+        Self {
+            users: deps.users,
+            hasher: deps.hasher,
+            tokens: deps.tokens,
+            refresh_tokens: deps.refresh_tokens,
+            refresh_store: deps.refresh_store,
+            refresh_ttl: deps.refresh_ttl,
+            dummy_hash: dummy_hash.into(),
+        }
+    }
+
+    pub async fn register(&self, credentials: Credentials) -> Result<User, DomainError> {
+        let valid = credentials.validated_for_registration()?;
+        let hash = self.hasher.hash(&valid.password).await?;
+        self.users.create(&valid.email, &hash).await
+    }
+
+    pub async fn login(&self, credentials: Credentials) -> Result<Session, DomainError> {
+        let email = normalize_email(&credentials.email);
+        match self.users.find_by_email(&email).await? {
+            None => {
+                self.hasher
+                    .matches(&self.dummy_hash, &credentials.password)
+                    .await;
+                Err(DomainError::InvalidCredentials)
+            }
+            Some(account) => {
+                if self
+                    .hasher
+                    .matches(&account.password_hash, &credentials.password)
+                    .await
+                {
+                    self.new_session(account.user.id).await
+                } else {
+                    Err(DomainError::InvalidCredentials)
+                }
+            }
+        }
+    }
+
+    pub async fn refresh(&self, refresh_token: &str) -> Result<Session, DomainError> {
+        let user_id = self
+            .refresh_store
+            .consume(&self.refresh_tokens.hash(refresh_token))
+            .await?;
+        self.new_session(user_id).await
+    }
+
+    pub async fn logout(&self, refresh_token: &str) -> Result<(), DomainError> {
+        self.refresh_store
+            .revoke(&self.refresh_tokens.hash(refresh_token))
+            .await
+    }
+
+    async fn new_session(&self, user_id: i64) -> Result<Session, DomainError> {
+        let (access_token, expires_in) = self.tokens.issue(user_id)?;
+        let (refresh_token, hash) = self.refresh_tokens.generate()?;
+        self.refresh_store
+            .save(user_id, &hash, self.refresh_ttl)
+            .await?;
+        Ok(Session {
+            access_token,
+            expires_in,
+            refresh_token,
+        })
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod fake {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    use async_trait::async_trait;
+
+    use super::*;
+    use crate::domain::auth::{Account, TokenVerifier};
+
+    #[derive(Default)]
+    pub struct FakeUsers {
+        accounts: Mutex<Vec<Account>>,
+    }
+
+    #[async_trait]
+    impl UserRepository for FakeUsers {
+        async fn create(&self, email: &str, password_hash: &str) -> Result<User, DomainError> {
+            let mut accounts = self.accounts.lock().unwrap();
+            if accounts.iter().any(|a| a.user.email == email) {
+                return Err(DomainError::EmailTaken);
+            }
+            let user = User {
+                id: accounts.len() as i64 + 1,
+                email: email.into(),
+            };
+            accounts.push(Account {
+                user: user.clone(),
+                password_hash: password_hash.into(),
+            });
+            Ok(user)
+        }
+
+        async fn find_by_email(&self, email: &str) -> Result<Option<Account>, DomainError> {
+            let accounts = self.accounts.lock().unwrap();
+            Ok(accounts.iter().find(|a| a.user.email == email).cloned())
+        }
+    }
+
+    pub struct FakeHasher;
+
+    #[async_trait]
+    impl PasswordHasher for FakeHasher {
+        async fn hash(&self, password: &str) -> Result<String, DomainError> {
+            Ok(format!("hash:{password}"))
+        }
+
+        async fn matches(&self, hash: &str, password: &str) -> bool {
+            hash == format!("hash:{password}")
+        }
+    }
+
+    pub struct FakeTokens;
+
+    impl TokenIssuer for FakeTokens {
+        fn issue(&self, user_id: i64) -> Result<(String, Duration), DomainError> {
+            Ok((format!("access-{user_id}"), Duration::from_secs(900)))
+        }
+    }
+
+    impl TokenVerifier for FakeTokens {
+        fn verify(&self, token: &str) -> Result<i64, DomainError> {
+            token
+                .strip_prefix("access-")
+                .and_then(|id| id.parse().ok())
+                .ok_or(DomainError::Unauthorized)
+        }
+    }
+
+    #[derive(Default)]
+    pub struct FakeRefresh {
+        counter: Mutex<u32>,
+        stored: Mutex<HashMap<String, (i64, bool)>>,
+    }
+
+    impl RefreshTokenGenerator for FakeRefresh {
+        fn generate(&self) -> Result<(String, String), DomainError> {
+            let mut counter = self.counter.lock().unwrap();
+            *counter += 1;
+            let token = format!("refresh-{counter}");
+            let hash = self.hash(&token);
+            Ok((token, hash))
+        }
+
+        fn hash(&self, token: &str) -> String {
+            format!("sha:{token}")
+        }
+    }
+
+    #[async_trait]
+    impl RefreshTokenStore for FakeRefresh {
+        async fn save(&self, user_id: i64, hash: &str, _ttl: Duration) -> Result<(), DomainError> {
+            self.stored
+                .lock()
+                .unwrap()
+                .insert(hash.into(), (user_id, false));
+            Ok(())
+        }
+
+        async fn consume(&self, hash: &str) -> Result<i64, DomainError> {
+            let mut stored = self.stored.lock().unwrap();
+            match stored.get(hash).copied() {
+                Some((user_id, false)) => {
+                    stored.insert(hash.into(), (user_id, true));
+                    Ok(user_id)
+                }
+                Some((user_id, true)) => {
+                    for entry in stored.values_mut().filter(|e| e.0 == user_id) {
+                        entry.1 = true;
+                    }
+                    Err(DomainError::Unauthorized)
+                }
+                None => Err(DomainError::Unauthorized),
+            }
+        }
+
+        async fn revoke(&self, hash: &str) -> Result<(), DomainError> {
+            if let Some(entry) = self.stored.lock().unwrap().get_mut(hash) {
+                entry.1 = true;
+            }
+            Ok(())
+        }
+    }
+
+    pub fn service() -> AuthService {
+        let refresh = Arc::new(FakeRefresh::default());
+        AuthService::with_dummy_hash(
+            AuthDependencies {
+                users: Arc::new(FakeUsers::default()),
+                hasher: Arc::new(FakeHasher),
+                tokens: Arc::new(FakeTokens),
+                refresh_tokens: refresh.clone(),
+                refresh_store: refresh,
+                refresh_ttl: Duration::from_secs(3600),
+            },
+            format!("hash:{DUMMY_PASSWORD}"),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fake::service;
+    use super::*;
+
+    fn credentials(email: &str, password: &str) -> Credentials {
+        Credentials {
+            email: email.into(),
+            password: password.into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn register_then_login_returns_a_session() {
+        let auth = service();
+        let user = auth
+            .register(credentials(" Ann@Example.com", "password1"))
+            .await
+            .unwrap();
+        assert_eq!(user.email, "ann@example.com");
+        let session = auth
+            .login(credentials("ANN@example.com", "password1"))
+            .await
+            .unwrap();
+        assert_eq!(session.access_token, "access-1");
+        assert_eq!(session.expires_in, Duration::from_secs(900));
+    }
+
+    #[tokio::test]
+    async fn register_twice_is_email_taken() {
+        let auth = service();
+        auth.register(credentials("ann@example.com", "password1"))
+            .await
+            .unwrap();
+        let again = auth
+            .register(credentials("Ann@example.com", "password2"))
+            .await;
+        assert!(matches!(again, Err(DomainError::EmailTaken)));
+    }
+
+    #[tokio::test]
+    async fn register_validates_before_anything_else() {
+        let auth = service();
+        let result = auth.register(credentials("nope", "password1")).await;
+        assert!(matches!(result, Err(DomainError::Validation(_))));
+    }
+
+    #[tokio::test]
+    async fn wrong_password_and_unknown_email_look_the_same() {
+        let auth = service();
+        auth.register(credentials("ann@example.com", "password1"))
+            .await
+            .unwrap();
+        for attempt in [
+            credentials("ann@example.com", "wrong-password"),
+            credentials("bob@example.com", "password1"),
+        ] {
+            assert!(matches!(
+                auth.login(attempt).await,
+                Err(DomainError::InvalidCredentials)
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refresh_token_works_once_and_reuse_revokes_the_rest() {
+        let auth = service();
+        auth.register(credentials("ann@example.com", "password1"))
+            .await
+            .unwrap();
+        let first = auth
+            .login(credentials("ann@example.com", "password1"))
+            .await
+            .unwrap();
+        let second = auth.refresh(&first.refresh_token).await.unwrap();
+        assert_ne!(first.refresh_token, second.refresh_token);
+
+        assert!(matches!(
+            auth.refresh(&first.refresh_token).await,
+            Err(DomainError::Unauthorized)
+        ));
+        assert!(matches!(
+            auth.refresh(&second.refresh_token).await,
+            Err(DomainError::Unauthorized)
+        ));
+    }
+
+    #[tokio::test]
+    async fn logout_revokes_the_refresh_token_and_ignores_unknown_ones() {
+        let auth = service();
+        auth.register(credentials("ann@example.com", "password1"))
+            .await
+            .unwrap();
+        let session = auth
+            .login(credentials("ann@example.com", "password1"))
+            .await
+            .unwrap();
+        auth.logout(&session.refresh_token).await.unwrap();
+        auth.logout("never-issued").await.unwrap();
+        assert!(matches!(
+            auth.refresh(&session.refresh_token).await,
+            Err(DomainError::Unauthorized)
+        ));
+    }
+}

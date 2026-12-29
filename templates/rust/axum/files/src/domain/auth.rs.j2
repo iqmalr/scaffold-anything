@@ -1,0 +1,164 @@
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+
+use super::error::DomainError;
+
+pub const EMAIL_MAX: usize = 254;
+pub const PASSWORD_MIN: usize = 8;
+pub const PASSWORD_MAX: usize = 72;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct User {
+    pub id: i64,
+    pub email: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Account {
+    pub user: User,
+    pub password_hash: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Credentials {
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub password: String,
+}
+
+pub fn normalize_email(email: &str) -> String {
+    email.trim().to_lowercase()
+}
+
+impl Credentials {
+    pub fn validated_for_registration(&self) -> Result<Self, DomainError> {
+        let email = normalize_email(&self.email);
+        if !plausible_email(&email) {
+            return Err(DomainError::Validation(format!(
+                "email must look like name@example.com and be at most {EMAIL_MAX} characters"
+            )));
+        }
+        if !(PASSWORD_MIN..=PASSWORD_MAX).contains(&self.password.len()) {
+            return Err(DomainError::Validation(format!(
+                "password must be {PASSWORD_MIN} to {PASSWORD_MAX} bytes"
+            )));
+        }
+        Ok(Self {
+            email,
+            password: self.password.clone(),
+        })
+    }
+}
+
+fn plausible_email(email: &str) -> bool {
+    match email.split_once('@') {
+        Some((local, host)) => {
+            email.len() <= EMAIL_MAX
+                && !local.is_empty()
+                && !host.is_empty()
+                && !host.contains('@')
+                && !email.contains([' ', '\t', '\r', '\n'])
+        }
+        None => false,
+    }
+}
+
+#[async_trait]
+pub trait UserRepository: Send + Sync {
+    async fn create(&self, email: &str, password_hash: &str) -> Result<User, DomainError>;
+    async fn find_by_email(&self, email: &str) -> Result<Option<Account>, DomainError>;
+}
+
+#[async_trait]
+pub trait PasswordHasher: Send + Sync {
+    async fn hash(&self, password: &str) -> Result<String, DomainError>;
+    async fn matches(&self, hash: &str, password: &str) -> bool;
+}
+
+pub trait TokenIssuer: Send + Sync {
+    fn issue(&self, user_id: i64) -> Result<(String, Duration), DomainError>;
+}
+
+pub trait TokenVerifier: Send + Sync {
+    fn verify(&self, token: &str) -> Result<i64, DomainError>;
+}
+
+pub trait RefreshTokenGenerator: Send + Sync {
+    fn generate(&self) -> Result<(String, String), DomainError>;
+    fn hash(&self, token: &str) -> String;
+}
+
+#[async_trait]
+pub trait RefreshTokenStore: Send + Sync {
+    async fn save(&self, user_id: i64, hash: &str, ttl: Duration) -> Result<(), DomainError>;
+    async fn consume(&self, hash: &str) -> Result<i64, DomainError>;
+    async fn revoke(&self, hash: &str) -> Result<(), DomainError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn credentials(email: &str, password: &str) -> Credentials {
+        Credentials {
+            email: email.into(),
+            password: password.into(),
+        }
+    }
+
+    #[test]
+    fn registration_lowercases_and_trims_the_email() {
+        let valid = credentials("  Ann@Example.COM ", "password1")
+            .validated_for_registration()
+            .unwrap();
+        assert_eq!(valid.email, "ann@example.com");
+    }
+
+    #[test]
+    fn registration_rejects_implausible_emails() {
+        for email in [
+            "",
+            "ann",
+            "@example.com",
+            "ann@",
+            "a@b@c",
+            "a b@example.com",
+        ] {
+            assert!(
+                credentials(email, "password1")
+                    .validated_for_registration()
+                    .is_err(),
+                "{email}"
+            );
+        }
+        let long = format!("{}@example.com", "a".repeat(250));
+        assert!(
+            credentials(&long, "password1")
+                .validated_for_registration()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn registration_checks_the_password_length_in_bytes() {
+        for (password, ok) in [
+            ("1234567", false),
+            ("12345678", true),
+            (&"a".repeat(72), true),
+            (&"a".repeat(73), false),
+        ] {
+            assert_eq!(
+                credentials("ann@example.com", password)
+                    .validated_for_registration()
+                    .is_ok(),
+                ok,
+                "{}",
+                password.len()
+            );
+        }
+    }
+}

@@ -66,6 +66,8 @@ jobs:
           "$sany" create ci-sample --yes --dir "$RUNNER_TEMP"
           "$sany" create ci-floor --yes --language-version 1.94 --dir "$RUNNER_TEMP"
           "$sany" create ci-crud --yes --example crud --dir "$RUNNER_TEMP"
+          "$sany" create ci-rust-jwt --yes --language rust --auth jwt --dir "$RUNNER_TEMP"
+          "$sany" create ci-rust-floor-crud-jwt --yes --language rust --language-version 1.94 --auth jwt --example crud --dir "$RUNNER_TEMP"
           "$sany" create ci-go-sample --yes --language go --dir "$RUNNER_TEMP"
           "$sany" create ci-go-floor --yes --language go --language-version 1.25 --dir "$RUNNER_TEMP"
           "$sany" create ci-go-crud --yes --language go --example crud --dir "$RUNNER_TEMP"
@@ -79,6 +81,7 @@ jobs:
           "$sany" create ci-java-jpa-gradle-crud --yes --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP/again"
           "$sany" create ci-sample --yes --dir "$RUNNER_TEMP/again"
           "$sany" create ci-crud --yes --example crud --dir "$RUNNER_TEMP/again"
+          "$sany" create ci-rust-jwt --yes --language rust --auth jwt --dir "$RUNNER_TEMP/again"
           "$sany" create ci-go-sample --yes --language go --dir "$RUNNER_TEMP/again"
           "$sany" create ci-go-crud --yes --language go --example crud --dir "$RUNNER_TEMP/again"
           "$sany" create ci-go-jwt --yes --language go --auth jwt --dir "$RUNNER_TEMP/again"
@@ -86,6 +89,7 @@ jobs:
         run: |
           diff -r "$RUNNER_TEMP/ci-sample" "$RUNNER_TEMP/again/ci-sample"
           diff -r "$RUNNER_TEMP/ci-crud" "$RUNNER_TEMP/again/ci-crud"
+          diff -r "$RUNNER_TEMP/ci-rust-jwt" "$RUNNER_TEMP/again/ci-rust-jwt"
           diff -r "$RUNNER_TEMP/ci-go-sample" "$RUNNER_TEMP/again/ci-go-sample"
           diff -r "$RUNNER_TEMP/ci-go-crud" "$RUNNER_TEMP/again/ci-go-crud"
           diff -r "$RUNNER_TEMP/ci-go-jwt" "$RUNNER_TEMP/again/ci-go-jwt"
@@ -99,6 +103,18 @@ jobs:
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-floor"
       - name: Verify the crud example
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-crud"
+      - name: Create separate databases for the Rust projects with auth
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE rust_jwt_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE rust_floor_crud_jwt_check'
+      - name: Verify the Rust project with JWT auth
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rust_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-rust-jwt"
+      - name: Verify the Rust project with JWT auth, the crud example and the minimum toolchain
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rust_floor_crud_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-rust-floor-crud-jwt"
       - name: Create a separate database for the Go projects
         run: PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_check'
       - name: Verify the Go project
@@ -157,6 +173,8 @@ jobs:
             args: ""
           - name: rust-floor-crud
             args: --language-version 1.94 --example crud
+          - name: rust-jwt-crud
+            args: --language rust --auth jwt --example crud
           - name: go-jwt-crud
             args: --language go --auth jwt --example crud
           - name: java-maven

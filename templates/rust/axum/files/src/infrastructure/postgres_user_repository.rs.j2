@@ -1,0 +1,55 @@
+use async_trait::async_trait;
+use sqlx::PgPool;
+
+use crate::domain::auth::{Account, User, UserRepository};
+use crate::domain::error::DomainError;
+
+pub struct PostgresUserRepository {
+    pool: PgPool,
+}
+
+impl PostgresUserRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+fn internal(e: sqlx::Error) -> DomainError {
+    DomainError::Internal(e.to_string())
+}
+
+#[async_trait]
+impl UserRepository for PostgresUserRepository {
+    async fn create(&self, email: &str, password_hash: &str) -> Result<User, DomainError> {
+        let row: Result<(i64, String), sqlx::Error> = sqlx::query_as(
+            "INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email",
+        )
+        .bind(email)
+        .bind(password_hash)
+        .fetch_one(&self.pool)
+        .await;
+        match row {
+            Ok((id, email)) => Ok(User { id, email }),
+            Err(e)
+                if e.as_database_error()
+                    .is_some_and(|d| d.is_unique_violation()) =>
+            {
+                Err(DomainError::EmailTaken)
+            }
+            Err(e) => Err(internal(e)),
+        }
+    }
+
+    async fn find_by_email(&self, email: &str) -> Result<Option<Account>, DomainError> {
+        let row: Option<(i64, String, String)> =
+            sqlx::query_as("SELECT id, email, password_hash FROM users WHERE email = $1")
+                .bind(email)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(internal)?;
+        Ok(row.map(|(id, email, password_hash)| Account {
+            user: User { id, email },
+            password_hash,
+        }))
+    }
+}

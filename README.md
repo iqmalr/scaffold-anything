@@ -38,7 +38,7 @@ Useful flags for `create` and `validate`:
 - `--build-tool gradle`: Maven (`maven`, default) or Gradle with Kotlin DSL (`gradle`) for Java. Choosing either selects Java.
 - `--data-access jpa`: Spring Data JPA instead of `jdbc` (Spring `JdbcClient`).
 - `--group-id dev.acme`: Java group id, default `com.example`. The package is the group id plus the project name without `-`.
-- `--auth jwt`: add register, login, refresh and logout routes, and protect the item routes with a bearer token. Go only for now; `--auth jwt` alone selects Go. The generated README lists what is not included (rate limiting, roles, item ownership).
+- `--auth jwt`: add register, login, refresh and logout routes, and protect the item routes with a bearer token. Rust and Go only for now; `--auth jwt` alone keeps the default language, Rust, and `--language java --auth jwt` is refused. The generated README lists what is not included (rate limiting, roles, item ownership).
 - `--delivery docker,compose`: add a multi-stage `Dockerfile` (non-root user) and `.dockerignore`, and with `compose` also a `compose.yaml` that starts the app and PostgreSQL. `compose` needs `docker`. Run `cp .env.example .env` and `docker compose up --build` in the project. Works with every combination. The default is no delivery files.
 - `--dir PATH`: parent directory of the project. Missing directories are created. If writing fails, the project directory is cleaned up and those parent directories stay.
 - `--dry-run`: list the files without writing.
@@ -50,12 +50,14 @@ The generated project also holds a `sany.yaml` with the resolved configuration. 
 
 ## Supported today
 
-Fourteen combinations, all PostgreSQL, REST, Clean Architecture, single service. Each language comes with the `minimal` and `crud` examples, and Go also comes with JWT auth:
+Sixteen combinations, all PostgreSQL, REST, Clean Architecture, single service. Each language comes with the `minimal` and `crud` examples, and Rust and Go also come with JWT auth:
 
 | Id | Language | Framework | Data access | Example | Auth |
 |---|---|---|---|---|---|
 | `rust-axum-postgres-sqlx-clean-minimal` | Rust 1.94+ | Axum | SQLx | minimal | none |
 | `rust-axum-postgres-sqlx-clean-crud` | Rust 1.94+ | Axum | SQLx | crud | none |
+| `rust-axum-postgres-sqlx-clean-minimal-jwt` | Rust 1.94+ | Axum | SQLx | minimal | jwt |
+| `rust-axum-postgres-sqlx-clean-crud-jwt` | Rust 1.94+ | Axum | SQLx | crud | jwt |
 | `go-gin-postgres-pgx-clean-minimal` | Go 1.25+ | Gin | pgx | minimal | none |
 | `go-gin-postgres-pgx-clean-crud` | Go 1.25+ | Gin | pgx | crud | none |
 | `go-gin-postgres-pgx-clean-minimal-jwt` | Go 1.25+ | Gin | pgx | minimal | jwt |

@@ -1,0 +1,221 @@
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use hmac::{Hmac, KeyInit, Mac};
+use serde::{Deserialize, Serialize};
+use sha2::Sha256;
+
+use crate::domain::auth::{TokenIssuer, TokenVerifier};
+use crate::domain::error::DomainError;
+
+type HmacSha256 = Hmac<Sha256>;
+
+const HEADER: &str = r#"{"alg":"HS256","typ":"JWT"}"#;
+
+#[derive(Serialize, Deserialize)]
+struct Claims {
+    sub: String,
+    iat: u64,
+    exp: u64,
+}
+
+#[derive(Deserialize)]
+struct Header {
+    alg: String,
+}
+
+pub struct JwtTokens {
+    secret: Vec<u8>,
+    ttl: Duration,
+}
+
+impl JwtTokens {
+    pub fn new(secret: &[u8], ttl: Duration) -> Self {
+        Self {
+            secret: secret.to_vec(),
+            ttl,
+        }
+    }
+
+    fn mac(&self) -> HmacSha256 {
+        HmacSha256::new_from_slice(&self.secret).expect("HMAC accepts a key of any length")
+    }
+
+    fn issue_at(&self, user_id: i64, now: u64) -> Result<String, DomainError> {
+        let claims = Claims {
+            sub: user_id.to_string(),
+            iat: now,
+            exp: now + self.ttl.as_secs(),
+        };
+        let payload =
+            serde_json::to_vec(&claims).map_err(|e| DomainError::Internal(e.to_string()))?;
+        let signing_input = format!(
+            "{}.{}",
+            URL_SAFE_NO_PAD.encode(HEADER),
+            URL_SAFE_NO_PAD.encode(payload)
+        );
+        let mut mac = self.mac();
+        mac.update(signing_input.as_bytes());
+        let signature = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
+        Ok(format!("{signing_input}.{signature}"))
+    }
+
+    fn verify_at(&self, token: &str, now: u64) -> Result<i64, &'static str> {
+        let mut parts = token.split('.');
+        let (Some(header), Some(payload), Some(signature), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
+            return Err("token must have three parts");
+        };
+
+        let header: Header = decode_json(header).ok_or("header is not valid")?;
+        if header.alg != "HS256" {
+            return Err("algorithm must be HS256");
+        }
+
+        let signature = URL_SAFE_NO_PAD
+            .decode(signature)
+            .map_err(|_| "signature is not valid base64url")?;
+        let mut mac = self.mac();
+        mac.update(header_and_payload(token).as_bytes());
+        mac.verify_slice(&signature)
+            .map_err(|_| "signature does not match")?;
+
+        let claims: Claims = decode_json(payload).ok_or("claims are not valid")?;
+        if claims.exp <= now {
+            return Err("token has expired");
+        }
+        match claims.sub.parse::<i64>() {
+            Ok(id) if id >= 1 => Ok(id),
+            _ => Err("the subject is not a user id"),
+        }
+    }
+}
+
+fn header_and_payload(token: &str) -> &str {
+    token.rsplit_once('.').map_or(token, |(signed, _)| signed)
+}
+
+fn decode_json<T: for<'de> Deserialize<'de>>(part: &str) -> Option<T> {
+    serde_json::from_slice(&URL_SAFE_NO_PAD.decode(part).ok()?).ok()
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+impl TokenIssuer for JwtTokens {
+    fn issue(&self, user_id: i64) -> Result<(String, Duration), DomainError> {
+        Ok((self.issue_at(user_id, now())?, self.ttl))
+    }
+}
+
+impl TokenVerifier for JwtTokens {
+    fn verify(&self, token: &str) -> Result<i64, DomainError> {
+        self.verify_at(token, now()).map_err(|reason| {
+            tracing::debug!(reason, "token rejected");
+            DomainError::Unauthorized
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECRET: &[u8] = b"test-secret-0123456789-abcdefghijklmnop";
+    const NOW: u64 = 1_700_000_000;
+
+    fn tokens() -> JwtTokens {
+        JwtTokens::new(SECRET, Duration::from_secs(900))
+    }
+
+    fn sign(secret: &[u8], header: &str, payload: &str) -> String {
+        let signing_input = format!(
+            "{}.{}",
+            URL_SAFE_NO_PAD.encode(header),
+            URL_SAFE_NO_PAD.encode(payload)
+        );
+        let mut mac = HmacSha256::new_from_slice(secret).unwrap();
+        mac.update(signing_input.as_bytes());
+        format!(
+            "{signing_input}.{}",
+            URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
+        )
+    }
+
+    fn payload_for(sub: &str, exp: u64) -> String {
+        serde_json::json!({"sub": sub, "iat": NOW, "exp": exp}).to_string()
+    }
+
+    #[test]
+    fn an_issued_token_verifies_to_its_user() {
+        let token = tokens().issue_at(42, NOW).unwrap();
+        assert_eq!(tokens().verify_at(&token, NOW + 10), Ok(42));
+    }
+
+    #[test]
+    fn an_expired_token_is_rejected() {
+        let token = tokens().issue_at(42, NOW).unwrap();
+        assert!(tokens().verify_at(&token, NOW + 899).is_ok());
+        assert!(tokens().verify_at(&token, NOW + 900).is_err());
+    }
+
+    #[test]
+    fn a_token_signed_with_another_secret_is_rejected() {
+        let other = JwtTokens::new(
+            b"another-secret-0123456789-abcdefghijk",
+            Duration::from_secs(900),
+        );
+        let token = other.issue_at(42, NOW).unwrap();
+        assert!(tokens().verify_at(&token, NOW).is_err());
+    }
+
+    #[test]
+    fn a_tampered_payload_is_rejected() {
+        let token = tokens().issue_at(42, NOW).unwrap();
+        let parts: Vec<&str> = token.split('.').collect();
+        let forged = URL_SAFE_NO_PAD.encode(payload_for("1", NOW + 900));
+        let tampered = format!("{}.{forged}.{}", parts[0], parts[2]);
+        assert!(tokens().verify_at(&tampered, NOW).is_err());
+    }
+
+    #[test]
+    fn the_none_algorithm_and_other_algorithms_are_rejected() {
+        let payload = payload_for("1", NOW + 900);
+        let unsigned = format!(
+            "{}.{}.",
+            URL_SAFE_NO_PAD.encode(r#"{"alg":"none","typ":"JWT"}"#),
+            URL_SAFE_NO_PAD.encode(&payload)
+        );
+        assert!(tokens().verify_at(&unsigned, NOW).is_err());
+        let hs512 = sign(SECRET, r#"{"alg":"HS512","typ":"JWT"}"#, &payload);
+        assert!(tokens().verify_at(&hs512, NOW).is_err());
+    }
+
+    #[test]
+    fn a_token_without_exp_or_with_a_bad_subject_is_rejected() {
+        let header = r#"{"alg":"HS256","typ":"JWT"}"#;
+        let no_exp = sign(SECRET, header, r#"{"sub":"1","iat":1}"#);
+        assert!(tokens().verify_at(&no_exp, NOW).is_err());
+        for sub in ["0", "-3", "abc", ""] {
+            let payload = payload_for(sub, NOW + 900);
+            assert!(
+                tokens()
+                    .verify_at(&sign(SECRET, header, &payload), NOW)
+                    .is_err(),
+                "{sub}"
+            );
+        }
+    }
+
+    #[test]
+    fn malformed_tokens_are_rejected() {
+        for token in ["", "a", "a.b", "a.b.c", "a.b.c.d", "....", "!!.!!.!!"] {
+            assert!(tokens().verify_at(token, NOW).is_err(), "{token}");
+        }
+    }
+}

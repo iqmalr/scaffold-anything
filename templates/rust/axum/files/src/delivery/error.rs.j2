@@ -1,6 +1,6 @@
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, PathRejection, QueryRejection};
-use axum::http::StatusCode;
+{% if auth == "jwt" %}use axum::http::{HeaderValue, StatusCode, header};{% else %}use axum::http::StatusCode;{% endif %}
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
 
@@ -29,6 +29,16 @@ impl ApiError {
         }
     }
 
+{%- if auth == "jwt" %}
+    pub fn unauthorized() -> Self {
+        Self {
+            status: StatusCode::UNAUTHORIZED,
+            code: "unauthorized",
+            message: "missing, invalid or expired token".into(),
+        }
+    }
+{%- endif %}
+
     pub fn unavailable() -> Self {
         Self {
             status: StatusCode::SERVICE_UNAVAILABLE,
@@ -41,7 +51,18 @@ impl ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let body = json!({ "error": { "code": self.code, "message": self.message } });
+{%- if auth == "jwt" %}
+        let challenge = self.code == "unauthorized";
+        let mut response = (self.status, Json(body)).into_response();
+        if challenge {
+            response
+                .headers_mut()
+                .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        response
+{%- else %}
         (self.status, Json(body)).into_response()
+{%- endif %}
     }
 }
 
@@ -58,6 +79,19 @@ impl From<DomainError> for ApiError {
                 code: "not_found",
                 message: "item not found".into(),
             },
+{%- if auth == "jwt" %}
+            DomainError::EmailTaken => Self {
+                status: StatusCode::CONFLICT,
+                code: "email_taken",
+                message: "email is already registered".into(),
+            },
+            DomainError::InvalidCredentials => Self {
+                status: StatusCode::UNAUTHORIZED,
+                code: "invalid_credentials",
+                message: "invalid email or password".into(),
+            },
+            DomainError::Unauthorized => Self::unauthorized(),
+{%- endif %}
             DomainError::Internal(detail) => {
                 tracing::error!(%detail, "internal error");
                 Self {
