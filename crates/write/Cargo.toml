@@ -1,10 +1,14 @@
 [package]
 name = "sany-write"
-version = "0.1.1"
+version = "0.1.2"
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords.workspace = true
+categories.workspace = true
 description = "Safe project writing shared by the sany CLI and MCP server"
 
 [dependencies]
-sany-core = { path = "../core" }
+sany-core = { version = "0.1.2", path = "../core" }
 serde_norway = "0.9"
