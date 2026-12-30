@@ -11,7 +11,7 @@ Turn a request into a validated `sany` configuration, generate the project, chec
 
 - MCP tools `list_languages`, `list_frameworks`, `validate_config`, `get_template`, `generate_project` if the `sany` MCP server is connected. `generate_project` needs an absolute `dir`.
 - Otherwise the CLI: `sany list`, `sany validate`, `sany create`.
-- Neither present: tell the user to run `cargo install --git https://github.com/iqmalr/scaffold-anything sany` and stop.
+- Neither present: tell the user to run `cargo install sany` and stop.
 
 ## Rules
 
