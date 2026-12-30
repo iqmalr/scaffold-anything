@@ -14,4 +14,4 @@ pub use resolve::{parse, resolve};
 
 use include_dir::{Dir, include_dir};
 
-pub(crate) static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/../../templates");
+pub(crate) static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/templates");

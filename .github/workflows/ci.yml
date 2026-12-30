@@ -58,7 +58,7 @@ jobs:
             ~/.m2
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: java-${{ runner.os }}-${{ hashFiles('templates/java/**') }}
+          key: java-${{ runner.os }}-${{ hashFiles('crates/core/templates/java/**') }}
       - run: cargo build -q -p sany
       - name: Create the latest and the pinned-minimum projects
         run: |
