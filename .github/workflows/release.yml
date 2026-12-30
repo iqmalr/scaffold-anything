@@ -1,0 +1,85 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - install.sh
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+          - target: x86_64-apple-darwin
+            os: macos-latest
+          - target: aarch64-apple-darwin
+            os: macos-latest
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - id: version
+        run: echo "value=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "sany") | .version')" >> "$GITHUB_OUTPUT"
+      - name: Tag, crate version and install.sh must agree
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          grep -qx "default_version=$VERSION" install.sh
+          cargo metadata --no-deps --format-version 1 | jq -e --arg v "$VERSION" '[.packages[] | select(.name == "sany-mcp" or .name == "sany-core") | .version == $v] | all'
+      - run: cargo build --release --locked -p sany -p sany-mcp --target ${{ matrix.target }}
+      - name: Package
+        env:
+          NAME: sany-${{ steps.version.outputs.value }}-${{ matrix.target }}
+        run: |
+          out=target/${{ matrix.target }}/release
+          mkdir "$NAME"
+          cp LICENSE README.md "$NAME"/
+          if [ "${{ runner.os }}" = Windows ]; then
+            cp "$out/sany.exe" "$out/sany-mcp.exe" "$NAME"/
+            7z a -tzip "$NAME.zip" "$NAME"
+          else
+            cp "$out/sany" "$out/sany-mcp" "$NAME"/
+            tar -czf "$NAME.tar.gz" "$NAME"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sany-${{ matrix.target }}
+          path: |
+            sany-*.tar.gz
+            sany-*.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum sany-* > sha256sums.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
