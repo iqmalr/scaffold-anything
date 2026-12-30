@@ -5,10 +5,18 @@
 ## Install
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/iqmalr/scaffold-anything/v0.1.1/install.sh | bash
+```
+
+This installs `sany` and `sany-mcp` to `~/.local/bin` for Linux and macOS (x86_64 and aarch64), after checking the SHA-256 of the download. `SANY_INSTALL_DIR` changes the directory. On Windows, download the zip from the [release page](https://github.com/iqmalr/scaffold-anything/releases/tag/v0.1.1). The URL names a tag, so the script you run is the script that was released.
+
+With a Rust toolchain you can build from source instead:
+
+```bash
 cargo install --git https://github.com/iqmalr/scaffold-anything sany
 ```
 
-Needs a Rust toolchain to install `sany`. A generated Rust project needs Rust 1.94 or newer, and a generated Go project needs Go 1.25 or newer. Both need a PostgreSQL server.
+A generated Rust project needs Rust 1.94 or newer, and a generated Go project needs Go 1.25 or newer. Both need a PostgreSQL server.
 
 ## Use
 
@@ -70,7 +78,7 @@ For Java, `scripts/e2e/run.sh` takes a shell script that runs `exec java -jar <j
 
 ## MCP server
 
-`sany-mcp` lets an AI client use the same generator over stdio.
+`sany-mcp` lets an AI client use the same generator over stdio. The install script above installs it too. To build it from source:
 
 ```bash
 cargo install --git https://github.com/iqmalr/scaffold-anything sany-mcp
