@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-default_version=0.1.0
+default_version=0.1.1
 repo=iqmalr/scaffold-anything
 
 version=${SANY_VERSION:-$default_version}
