@@ -1,0 +1,11 @@
+spring.application.name={{ project_name }}
+spring.config.import=optional:file:.env[.properties]
+server.address=${HOST:127.0.0.1}
+server.port=${PORT:3000}
+server.shutdown=graceful
+spring.web.resources.add-mappings=false
+spring.jackson.deserialization.fail-on-unknown-properties=true
+{%- if data_access == "jpa" %}
+spring.jpa.hibernate.ddl-auto=validate
+spring.jpa.open-in-view=false
+{%- endif %}

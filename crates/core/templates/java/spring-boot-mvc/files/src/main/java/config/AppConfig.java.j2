@@ -1,0 +1,20 @@
+package {{ package_name }}.config;
+
+import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.jdbc.DataSourceBuilder;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+@Configuration
+public class AppConfig {
+  @Bean
+  DataSource dataSource(@Value("${DATABASE_URL:}") String databaseUrl) {
+    var url = DatabaseUrl.parse(databaseUrl);
+    return DataSourceBuilder.create()
+        .url(url.jdbcUrl())
+        .username(url.user())
+        .password(url.password())
+        .build();
+  }
+}

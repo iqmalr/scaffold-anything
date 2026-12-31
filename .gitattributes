@@ -4,3 +4,6 @@ crates/core/tests/fixtures/entry/** -text
 crates/core/templates/java/spring-boot/files/mvnw.cmd.j2 -text
 crates/core/templates/java/spring-boot/files/gradlew.bat.j2 -text
 crates/core/templates/java/spring-boot/files/gradle/wrapper/gradle-wrapper.jar.j2 -text
+crates/core/templates/java/spring-boot-mvc/files/mvnw.cmd.j2 -text
+crates/core/templates/java/spring-boot-mvc/files/gradlew.bat.j2 -text
+crates/core/templates/java/spring-boot-mvc/files/gradle/wrapper/gradle-wrapper.jar.j2 -text

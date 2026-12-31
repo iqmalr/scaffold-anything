@@ -1,0 +1,105 @@
+id: java/spring-boot-mvc
+version: 0.1.0
+schema_version: "1"
+language_min_version: "21"
+files:
+  - path: mvnw
+    when: build_tool == "maven"
+    executable: true
+    binary: true
+  - path: mvnw.cmd
+    when: build_tool == "maven"
+    binary: true
+  - path: .mvn/wrapper/maven-wrapper.properties
+    when: build_tool == "maven"
+    binary: true
+  - path: gradlew
+    when: build_tool == "gradle"
+    executable: true
+    binary: true
+  - path: gradlew.bat
+    when: build_tool == "gradle"
+    binary: true
+  - path: gradle/wrapper/gradle-wrapper.jar
+    when: build_tool == "gradle"
+    binary: true
+  - path: gradle/wrapper/gradle-wrapper.properties
+    when: build_tool == "gradle"
+    binary: true
+  - path: .gitattributes
+  - path: .gitignore
+  - path: Dockerfile
+    when: "'docker' in delivery"
+  - path: compose.yaml
+    when: "'compose' in delivery"
+  - path: .dockerignore
+    when: "'docker' in delivery"
+  - path: .env.example
+  - path: pom.xml
+    when: build_tool == "maven"
+  - path: settings.gradle.kts
+    when: build_tool == "gradle"
+  - path: build.gradle.kts
+    when: build_tool == "gradle"
+  - path: src/main/resources/application.properties
+  - path: src/main/resources/db/migration/V1__create_items.sql
+  - path: "src/main/java/{{ package_path }}/Application.java"
+    source: src/main/java/Application.java
+  - path: "src/main/java/{{ package_path }}/config/AppConfig.java"
+    source: src/main/java/config/AppConfig.java
+  - path: "src/main/java/{{ package_path }}/config/DatabaseUrl.java"
+    source: src/main/java/config/DatabaseUrl.java
+  - path: "src/main/java/{{ package_path }}/controller/ApiExceptionHandler.java"
+    source: src/main/java/controller/ApiExceptionHandler.java
+  - path: "src/main/java/{{ package_path }}/controller/HealthController.java"
+    source: src/main/java/controller/HealthController.java
+  - path: "src/main/java/{{ package_path }}/controller/InvalidRequestException.java"
+    source: src/main/java/controller/InvalidRequestException.java
+    when: example == "crud"
+  - path: "src/main/java/{{ package_path }}/controller/ItemController.java"
+    source: src/main/java/controller/ItemController.java
+  - path: "src/main/java/{{ package_path }}/controller/StrictStrings.java"
+    source: src/main/java/controller/StrictStrings.java
+  - path: "src/main/java/{{ package_path }}/entity/Item.java"
+    source: src/main/java/entity/Item.java
+  - path: "src/main/java/{{ package_path }}/entity/ItemEntity.java"
+    source: src/main/java/entity/ItemEntity.java
+    when: data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/exception/NotFoundException.java"
+    source: src/main/java/exception/NotFoundException.java
+  - path: "src/main/java/{{ package_path }}/exception/ValidationException.java"
+    source: src/main/java/exception/ValidationException.java
+  - path: "src/main/java/{{ package_path }}/model/request/ItemRequest.java"
+    source: src/main/java/model/request/ItemRequest.java
+  - path: "src/main/java/{{ package_path }}/model/response/ErrorResponse.java"
+    source: src/main/java/model/response/ErrorResponse.java
+  - path: "src/main/java/{{ package_path }}/repository/ItemJpaRepository.java"
+    source: src/main/java/repository/ItemJpaRepository.java
+    when: data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/repository/ItemRepository.java"
+    source: src/main/java/repository/ItemRepository.java
+  - path: "src/main/java/{{ package_path }}/repository/JdbcItemRepository.java"
+    source: src/main/java/repository/JdbcItemRepository.java
+    when: data_access == "jdbc"
+  - path: "src/main/java/{{ package_path }}/repository/JpaItemRepository.java"
+    source: src/main/java/repository/JpaItemRepository.java
+    when: data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/service/ItemService.java"
+    source: src/main/java/service/ItemService.java
+  - path: "src/main/java/{{ package_path }}/service/impl/ItemServiceImpl.java"
+    source: src/main/java/service/impl/ItemServiceImpl.java
+  - path: "src/test/java/{{ package_path }}/config/DatabaseUrlTest.java"
+    source: src/test/java/config/DatabaseUrlTest.java
+  - path: "src/test/java/{{ package_path }}/controller/ItemControllerTest.java"
+    source: src/test/java/controller/ItemControllerTest.java
+  - path: "src/test/java/{{ package_path }}/model/request/ItemRequestTest.java"
+    source: src/test/java/model/request/ItemRequestTest.java
+  - path: "src/test/java/{{ package_path }}/service/impl/ItemServiceImplTest.java"
+    source: src/test/java/service/impl/ItemServiceImplTest.java
+  - path: "src/test/java/{{ package_path }}/testsupport/InMemoryItemRepository.java"
+    source: src/test/java/testsupport/InMemoryItemRepository.java
+  - path: "src/test/java/{{ package_path }}/ArchitectureTest.java"
+    source: src/test/java/ArchitectureTest.java
+  - path: "src/test/java/{{ package_path }}/ItemApiIntegrationTest.java"
+    source: src/test/java/ItemApiIntegrationTest.java
+  - path: README.md
