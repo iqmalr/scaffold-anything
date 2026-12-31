@@ -15,11 +15,12 @@ path = "src/main.rs"
 
 [features]
 default = ["tui"]
-tui = []
+tui = ["dep:ratatui"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 inquire = "0.9.5"
+ratatui = { version = "0.30", optional = true }
 sany-core = { version = "0.1.2", path = "../core" }
 sany-write = { version = "0.1.2", path = "../write" }
 serde_json = "1"
