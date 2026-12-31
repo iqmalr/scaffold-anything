@@ -13,6 +13,10 @@ description = "Command line generator for project scaffolds"
 name = "sany"
 path = "src/main.rs"
 
+[features]
+default = ["tui"]
+tui = []
+
 [dependencies]
 clap = { version = "4", features = ["derive"] }
 inquire = "0.9.5"
