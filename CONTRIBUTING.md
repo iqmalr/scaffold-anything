@@ -25,6 +25,8 @@ cargo build
 
 `sany-core` does no disk, network or clock access, so it keeps compiling for `wasm32-unknown-unknown`. Keep it that way.
 
+The terminal UI is in `crates/cli/src/tui/`, behind the `tui` feature of `sany` (on by default; `cargo check -p sany --no-default-features` must keep passing). `App::key` takes a key event and touches no terminal, so its tests press synthetic keys and send synthetic mouse events, and `view.rs` tests draw into a `TestBackend`. Do not add a test that needs a real terminal.
+
 ## Workflow
 
 1. Branch from an up-to-date `main`. Use a prefix: `feat/`, `fix/`, `ci/`, `docs/`, `chore/`.

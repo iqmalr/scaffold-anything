@@ -34,6 +34,7 @@ In a terminal, `sany create` asks one question per option and prints the equival
 |---|---|
 | `sany create [NAME]` | Writes the project to `./NAME`. It refuses an existing non-empty directory. |
 | `sany validate [NAME]` | Checks a configuration and writes nothing. Exit 0 valid, 2 invalid. |
+| `sany tui [NAME]` | Opens a terminal form. See [Terminal UI](#terminal-ui). |
 | `sany list` | Prints the supported combinations. |
 
 Useful flags for `create` and `validate`:
@@ -55,6 +56,23 @@ Useful flags for `create` and `validate`:
 Exit codes: 0 success, 1 I/O failure, 2 invalid usage or configuration. Every issue names the field and the allowed values.
 
 The generated project also holds a `sany.yaml` with the resolved configuration. `sany validate --config my-api/sany.yaml` accepts it.
+
+## Terminal UI
+
+`sany tui` opens one screen with the options on the left, the files that would be written on the right, and the equivalent `sany create` command below. Every change updates the files and the command. `--config` and the field flags of `create` fill the form first.
+
+| Key | Action |
+|---|---|
+| `Tab`, `Shift-Tab`, `Up`, `Down` | Move between options |
+| `Left`, `Right` | Change a choice. Only values that fit the chosen language are offered, so the language changes only on the `stack.language` row. For `communication` and `delivery`, move between the items |
+| `Space`, `Enter` | Toggle the item under the cursor in `communication` and `delivery` |
+| `Ctrl-F` | Switch between the form and the file list. On a terminal narrower than 80 columns it shows one at a time |
+| `Up`, `Down`, `Enter` in the file list | The files are a tree. `Enter` opens a file or folds a folder, `Right` opens a folder, `Left` folds it or goes to its parent. Inside the viewer, `Up`, `Down`, `PageUp`, `PageDown`, `Home` and `End` scroll and `Esc` goes back |
+| Mouse | Click a field to focus it, the `<` or `>` of a choice to change it, a `delivery` or `communication` item to toggle it. Click a folder to fold it, a file to select it, the selected file again to open it. The wheel scrolls the file list and the viewer. Hold `Shift` to select text with the terminal |
+| `Ctrl-S` | Write the project to `./NAME` (or `--dir`) and exit |
+| `Esc`, `Ctrl-C` | Quit. If you changed an answer, press it twice |
+
+If an answer is invalid, the files stay at the last valid state and are marked stale. It needs a terminal at least 40 columns wide and 10 rows high, and exits with code 1 without one (a script, `sany tui | cat`). `cargo install sany --no-default-features` builds without it. It was tried on Linux; it has not been tried on macOS or Windows.
 
 ## Supported today
 
