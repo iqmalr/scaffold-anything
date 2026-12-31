@@ -1,7 +1,6 @@
 mod failure;
 mod fields;
 #[cfg(feature = "tui")]
-#[allow(dead_code)]
 mod tui;
 mod wizard;
 
@@ -42,6 +41,13 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    #[cfg(feature = "tui")]
+    Tui {
+        #[command(flatten)]
+        fields: Box<Fields>,
+        #[arg(long, value_name = "PATH", default_value = ".")]
+        dir: PathBuf,
+    },
     List,
 }
 
@@ -51,6 +57,11 @@ fn main() -> ExitCode {
             list();
             ExitCode::SUCCESS
         }
+        #[cfg(feature = "tui")]
+        Command::Tui { fields, dir } => report(
+            tui::run(fields, dir).map(|summary| (summary, Vec::new())),
+            false,
+        ),
         Command::Validate { fields, json } => {
             let outcome = fields
                 .into_raw()
