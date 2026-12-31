@@ -1,0 +1,33 @@
+id: go/gin-mvc
+version: 0.1.0
+schema_version: "1"
+language_min_version: "1.25"
+files:
+  - path: .dockerignore
+    when: "'docker' in delivery"
+  - path: .env.example
+  - path: .gitattributes
+  - path: .gitignore
+  - path: Dockerfile
+    when: "'docker' in delivery"
+  - path: compose.yaml
+    when: "'compose' in delivery"
+  - path: README.md
+  - path: config/config.go
+  - path: config/config_test.go
+  - path: config/database.go
+  - path: controllers/errors.go
+  - path: controllers/health_controller.go
+  - path: controllers/item_controller.go
+  - path: go.mod
+  - path: go.sum
+  - path: main.go
+  - path: migrations/0001_create_items.sql
+  - path: migrations/embed.go
+  - path: models/item.go
+  - path: models/item_test.go
+  - path: routes/routes.go
+  - path: routes/routes_test.go
+  - path: tests/architecture_test.go
+  - path: tests/items_api_test.go
+  - path: utils/response.go

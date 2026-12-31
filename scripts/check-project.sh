@@ -23,7 +23,8 @@ elif [ -f go.mod ]; then
   go mod tidy -diff
   go vet ./...
   go test ./...
-  go build -o "$bindir/server" ./cmd/server
+  if [ -d cmd/server ]; then main=./cmd/server; else main=.; fi
+  go build -o "$bindir/server" "$main"
   server=("$bindir/server")
   database_tests() { go test -count=1 -tags integration ./...; }
 elif [ -f pom.xml ]; then

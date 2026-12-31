@@ -1,0 +1,25 @@
+package controllers
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+func respondModelError(c *gin.Context, err error) {
+	var validation *models.ValidationError
+	switch {
+	case errors.As(err, &validation):
+		utils.RespondError(c, http.StatusBadRequest, "validation_failed", validation.Message)
+	case errors.Is(err, models.ErrNotFound):
+		utils.RespondError(c, http.StatusNotFound, "not_found", "item not found")
+	default:
+		slog.Error("internal error", "error", err)
+		utils.RespondError(c, http.StatusInternalServerError, "internal", "internal server error")
+	}
+}
