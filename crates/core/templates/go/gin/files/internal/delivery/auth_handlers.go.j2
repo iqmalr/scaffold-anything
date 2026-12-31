@@ -29,6 +29,11 @@ func decodeBody(c *gin.Context, destination any) bool {
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(destination); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			respondError(c, http.StatusRequestEntityTooLarge, "invalid_request", "request body is too large")
+			return false
+		}
 		invalidRequest(c, "invalid JSON body: "+err.Error())
 		return false
 	}

@@ -272,3 +272,14 @@ func TestAuthRoutesAreNotReachableWithTheWrongMethod(t *testing.T) {
 		t.Fatalf("got %d %v", response.Code, body)
 	}
 }
+
+func TestAuthRoutesRefuseABodyOver64KiB(t *testing.T) {
+	app := newHarness(nil, time.Hour).handler
+	big := `{"email":"ann@example.com","password":"` + strings.Repeat("a", 70000) + `"}`
+	for _, path := range []string{"register", "login", "refresh", "logout"} {
+		response, body := send(t, app, "POST", "/api/v1/auth/"+path, big)
+		if response.Code != http.StatusRequestEntityTooLarge || errorCode(body) != "invalid_request" {
+			t.Fatalf("%s: got %d %v", path, response.Code, body)
+		}
+	}
+}
