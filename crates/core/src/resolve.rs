@@ -198,6 +198,13 @@ pub fn resolve(raw: RawConfig) -> Result<Config, Vec<Issue>> {
         ));
     }
 
+    if language == "rust"
+        && project_name_problem(&project_name).is_none()
+        && let Some(problem) = rust_name_problem(&project_name)
+    {
+        issues.push(Issue::new("project_name", Code::InvalidFormat, problem));
+    }
+
     let java = language == "java";
     if java && version_ok && language_version.contains('.') {
         issues.push(Issue::new(
@@ -415,11 +422,13 @@ fn project_name_problem(name: &str) -> Option<String> {
                 .into(),
         );
     }
-    let crate_name = name.replace('-', "_");
-    if RESERVED_NAMES.contains(&name) || RUST_KEYWORDS.contains(&crate_name.as_str()) {
-        return Some(format!("\"{name}\" is reserved by Rust or Cargo"));
-    }
     None
+}
+
+fn rust_name_problem(name: &str) -> Option<String> {
+    let crate_name = name.replace('-', "_");
+    (RESERVED_NAMES.contains(&name) || RUST_KEYWORDS.contains(&crate_name.as_str()))
+        .then(|| format!("\"{name}\" is reserved by Rust or Cargo"))
 }
 
 fn is_package_segment(segment: &str) -> bool {
@@ -553,6 +562,22 @@ mod tests {
             "project_name: a\nstack:\n  language: go\n  framework: axum",
         )));
         assert_eq!(found, [(String::new(), Code::UnsupportedCombination)]);
+    }
+
+    #[test]
+    fn rust_reserved_names_apply_to_rust_only() {
+        for name in ["fn", "test", "core"] {
+            let rust = resolve(raw(&format!("project_name: {name}"))).unwrap_err();
+            assert_eq!(rust[0].field, "project_name");
+            assert_eq!(rust[0].code, Code::InvalidFormat);
+            assert!(rust[0].message.contains("reserved by Rust or Cargo"));
+            for language in ["go", "java"] {
+                let text = format!("project_name: {name}\nstack:\n  language: {language}");
+                assert!(resolve(raw(&text)).is_ok(), "{language} {name}");
+            }
+            let inferred = format!("project_name: {name}\nstack:\n  framework: gin");
+            assert!(resolve(raw(&inferred)).is_ok(), "gin {name}");
+        }
     }
 
     #[test]
