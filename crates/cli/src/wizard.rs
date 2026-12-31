@@ -180,7 +180,7 @@ fn refusal_of(raw: &RawConfig, field: &str, values: Vec<String>) -> Option<Strin
         .map(|issue| issue.message)
 }
 
-fn command(config: &Config) -> String {
+pub(crate) fn command(config: &Config) -> String {
     let group_id = config
         .stack
         .group_id

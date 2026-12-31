@@ -1,5 +1,8 @@
 mod failure;
 mod fields;
+#[cfg(feature = "tui")]
+#[allow(dead_code)]
+mod tui;
 mod wizard;
 
 use std::{path::PathBuf, process::ExitCode};
