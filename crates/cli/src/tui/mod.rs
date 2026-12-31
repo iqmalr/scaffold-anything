@@ -1,11 +1,15 @@
 mod app;
 pub mod preview;
 pub mod state;
+mod tree;
 mod view;
 
 use std::{io, path::PathBuf};
 
-use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::crossterm::{
+    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind},
+    execute,
+};
 
 use crate::{failure::Failure, fields::Fields, wizard};
 use app::{Action, App};
@@ -15,6 +19,7 @@ struct Restore;
 
 impl Drop for Restore {
     fn drop(&mut self) {
+        execute!(io::stdout(), DisableMouseCapture).ok();
         ratatui::restore();
     }
 }
@@ -28,7 +33,13 @@ pub fn run(fields: Box<Fields>, dir: PathBuf) -> Result<String, Failure> {
     let raw = fields.into_raw()?;
     let mut app = App::new(State::new(&raw), dir);
     let action = {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            execute!(io::stdout(), DisableMouseCapture).ok();
+            previous(info);
+        }));
         let mut terminal = ratatui::init();
+        execute!(io::stdout(), EnableMouseCapture).ok();
         let _restore = Restore;
         event_loop(&mut terminal, &mut app).map_err(|e| Failure::Io(e.to_string()))?
     };
@@ -48,13 +59,13 @@ pub fn run(fields: Box<Fields>, dir: PathBuf) -> Result<String, Failure> {
 fn event_loop(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> io::Result<Action> {
     loop {
         terminal.draw(|frame| view::draw(frame, app))?;
-        if let Event::Key(key) = event::read()?
-            && key.kind == KeyEventKind::Press
-        {
-            match app.key(key) {
+        match event::read()? {
+            Event::Key(key) if key.kind == KeyEventKind::Press => match app.key(key) {
                 Action::Continue => {}
                 other => return Ok(other),
-            }
+            },
+            Event::Mouse(mouse) => app.mouse(mouse),
+            _ => {}
         }
     }
 }
