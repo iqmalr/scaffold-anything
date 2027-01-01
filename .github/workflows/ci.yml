@@ -77,6 +77,10 @@ jobs:
           "$sany" create ci-java-jpa-gradle-crud --yes --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP"
           "$sany" create ci-java-floor --yes --language java --language-version 21 --dir "$RUNNER_TEMP"
           "$sany" create ci-java-jwt --yes --language java --auth jwt --dir "$RUNNER_TEMP"
+          "$sany" create ci-rust-mvc-crud --yes --language rust --architecture mvc --example crud --dir "$RUNNER_TEMP"
+          "$sany" create ci-go-mvc-crud --yes --language go --architecture mvc --example crud --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-mvc-jpa-gradle-crud --yes --language java --architecture mvc --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-mvc --yes --language java --architecture mvc --dir "$RUNNER_TEMP"
           "$sany" create ci-java-jpa-gradle-crud-jwt --yes --language java --build-tool gradle --data-access jpa --example crud --auth jwt --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/again"
           "$sany" create ci-java-sample --yes --language java --dir "$RUNNER_TEMP/again"
@@ -154,6 +158,10 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_floor_check'
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_jwt_check'
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_jpa_crud_jwt_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE rust_mvc_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_mvc_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_mvc_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_mvc_jpa_check'
       - name: Verify the Java project on the newest LTS
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_check
@@ -176,6 +184,22 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_jpa_crud_jwt_check
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-jpa-gradle-crud-jwt"
+      - name: Verify the Rust project with the mvc architecture and the crud example
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rust_mvc_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-rust-mvc-crud"
+      - name: Verify the Go project with the mvc architecture and the crud example
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/go_mvc_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-go-mvc-crud"
+      - name: Verify the Java project with the mvc architecture
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_mvc_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-mvc"
+      - name: Verify the Java project with the mvc architecture, JPA, Gradle and crud
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_mvc_jpa_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-mvc-jpa-gradle-crud"
 
   docker-delivery:
     runs-on: ubuntu-latest
@@ -191,6 +215,12 @@ jobs:
             args: --language rust --auth jwt --example crud
           - name: go-jwt-crud
             args: --language go --auth jwt --example crud
+          - name: rust-mvc-crud
+            args: --language rust --architecture mvc --example crud
+          - name: go-mvc-crud
+            args: --language go --architecture mvc --example crud
+          - name: java-mvc-gradle-jpa-crud
+            args: --language java --architecture mvc --build-tool gradle --data-access jpa --example crud
           - name: java-maven
             args: --language java
           - name: java-jwt-crud
