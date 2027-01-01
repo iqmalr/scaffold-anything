@@ -1,0 +1,123 @@
+package controllers
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+const maxAuthBodyBytes = 1 << 16
+
+type AuthController struct {
+	auth *models.AuthService
+}
+
+func NewAuthController(auth *models.AuthService) *AuthController {
+	return &AuthController{auth: auth}
+}
+
+type tokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int64  `json:"expires_in"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+type refreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+func decodeBody(c *gin.Context, destination any) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxAuthBodyBytes)
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			utils.RespondError(c, http.StatusRequestEntityTooLarge, "invalid_request", "request body is too large")
+			return false
+		}
+		utils.InvalidRequest(c, "invalid JSON body: "+err.Error())
+		return false
+	}
+	return true
+}
+
+func respondAuthError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, models.ErrEmailTaken):
+		utils.RespondError(c, http.StatusConflict, "email_taken", "email is already registered")
+	case errors.Is(err, models.ErrInvalidCredentials):
+		utils.RespondError(c, http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
+	case errors.Is(err, models.ErrUnauthorized):
+		utils.Unauthorized(c)
+	default:
+		respondModelError(c, err)
+	}
+}
+
+func respondSession(c *gin.Context, session models.Session) {
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, tokenResponse{
+		AccessToken:  session.AccessToken,
+		TokenType:    "Bearer",
+		ExpiresIn:    int64(session.ExpiresIn.Seconds()),
+		RefreshToken: session.RefreshToken,
+	})
+}
+
+func (h *AuthController) Register(c *gin.Context) {
+	var credentials models.Credentials
+	if !decodeBody(c, &credentials) {
+		return
+	}
+	user, err := h.auth.Register(c.Request.Context(), credentials)
+	if err != nil {
+		respondAuthError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, user)
+}
+
+func (h *AuthController) Login(c *gin.Context) {
+	var credentials models.Credentials
+	if !decodeBody(c, &credentials) {
+		return
+	}
+	session, err := h.auth.Login(c.Request.Context(), credentials)
+	if err != nil {
+		respondAuthError(c, err)
+		return
+	}
+	respondSession(c, session)
+}
+
+func (h *AuthController) Refresh(c *gin.Context) {
+	var request refreshRequest
+	if !decodeBody(c, &request) {
+		return
+	}
+	session, err := h.auth.Refresh(c.Request.Context(), request.RefreshToken)
+	if err != nil {
+		respondAuthError(c, err)
+		return
+	}
+	respondSession(c, session)
+}
+
+func (h *AuthController) Logout(c *gin.Context) {
+	var request refreshRequest
+	if !decodeBody(c, &request) {
+		return
+	}
+	if err := h.auth.Logout(c.Request.Context(), request.RefreshToken); err != nil {
+		respondAuthError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

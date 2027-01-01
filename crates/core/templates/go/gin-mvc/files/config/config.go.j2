@@ -13,6 +13,9 @@ type Config struct {
 	Host        string
 	Port        int
 	LogLevel    slog.Level
+{%- if auth == "jwt" %}
+	JWT         JWTConfig
+{%- endif %}
 }
 
 func Load() (Config, error) {
@@ -34,6 +37,11 @@ func Load() (Config, error) {
 	if err := cfg.LogLevel.UnmarshalText([]byte(valueOr("LOG_LEVEL", "info"))); err != nil {
 		return Config{}, fmt.Errorf("LOG_LEVEL is not a valid level: %w", err)
 	}
+{%- if auth == "jwt" %}
+	if err := cfg.loadJWT(); err != nil {
+		return Config{}, err
+	}
+{%- endif %}
 	return cfg, nil
 }
 

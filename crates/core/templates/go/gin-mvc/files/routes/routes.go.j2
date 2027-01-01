@@ -6,14 +6,21 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"{{ project_name }}/controllers"
+{%- if auth == "jwt" %}
+	"{{ project_name }}/middleware"
+{%- endif %}
 	"{{ project_name }}/models"
 	"{{ project_name }}/utils"
 )
 
-func SetupRouter(store *models.Store) *gin.Engine {
-	gin.SetMode(gin.ReleaseMode)
+{% if auth == "jwt" %}func SetupRouter(store *models.Store, auth *models.AuthService, tokens middleware.TokenVerifier) *gin.Engine {
+{% else %}func SetupRouter(store *models.Store) *gin.Engine {
+{% endif %}	gin.SetMode(gin.ReleaseMode)
 	health := controllers.NewHealthController(store)
 	items := controllers.NewItemController(store)
+{%- if auth == "jwt" %}
+	authentication := controllers.NewAuthController(auth)
+{%- endif %}
 
 	router := gin.New()
 	router.HandleMethodNotAllowed = true
@@ -27,7 +34,17 @@ func SetupRouter(store *models.Store) *gin.Engine {
 
 	router.GET("/health", health.Health)
 	router.GET("/ready", health.Ready)
+{%- if auth == "jwt" %}
+	authGroup := router.Group("/api/v1/auth")
+	authGroup.POST("/register", authentication.Register)
+	authGroup.POST("/login", authentication.Login)
+	authGroup.POST("/refresh", authentication.Refresh)
+	authGroup.POST("/logout", authentication.Logout)
+{%- endif %}
 	group := router.Group("/api/v1/items")
+{%- if auth == "jwt" %}
+	group.Use(middleware.RequireToken(tokens))
+{%- endif %}
 	group.GET("", items.List)
 	group.POST("", items.Create)
 {%- if example == "crud" %}
