@@ -1,0 +1,27 @@
+use axum::Router;
+use axum::routing::get;
+
+use crate::controllers::error::ApiError;
+use crate::controllers::{health_controller, item_controller};
+use crate::models::item::Store;
+
+pub fn router(store: Store) -> Router {
+    Router::new()
+        .route("/health", get(health_controller::health))
+        .route("/ready", get(health_controller::ready))
+        .route(
+            "/api/v1/items",
+            get(item_controller::list).post(item_controller::create),
+        )
+{%- if example == "crud" %}
+        .route(
+            "/api/v1/items/{id}",
+            get(item_controller::get)
+                .put(item_controller::replace)
+                .delete(item_controller::delete),
+        )
+{%- endif %}
+        .fallback(|| async { ApiError::not_found() })
+        .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
+        .with_state(store)
+}

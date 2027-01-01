@@ -47,6 +47,7 @@ Useful flags for `create` and `validate`:
 - `--build-tool gradle`: Maven (`maven`, default) or Gradle with Kotlin DSL (`gradle`) for Java. Choosing either selects Java.
 - `--data-access jpa`: Spring Data JPA instead of `jdbc` (Spring `JdbcClient`).
 - `--group-id dev.acme`: Java group id, default `com.example`. The package is the group id plus the project name without `-`.
+- `--architecture mvc`: lay the project out in models, controllers and routes (Rust and Go) or controller, service and repository packages (Java) instead of the default `clean`. It keeps the same endpoints and error body. It has no JWT auth yet, so `--architecture mvc --auth jwt` exits with code 2. `--architecture mvc` alone keeps the default language, Rust.
 - `--auth jwt`: add register, login, refresh and logout routes, and protect the item routes with a bearer token. It works for Rust, Go and Java; `--auth jwt` alone keeps the default language, Rust. The generated README lists what is not included (rate limiting, roles, item ownership).
 - `--delivery docker,compose`: add a multi-stage `Dockerfile` (non-root user) and `.dockerignore`, and with `compose` also a `compose.yaml` that starts the app and PostgreSQL. `compose` needs `docker`. Run `cp .env.example .env` and `docker compose up --build` in the project. Works with every combination. The default is no delivery files.
 - `--dir PATH`: parent directory of the project. Missing directories are created. If writing fails, the project directory is cleaned up and those parent directories stay.
@@ -76,7 +77,7 @@ If an answer is invalid, the files stay at the last valid state and are marked s
 
 ## Supported today
 
-Twenty-four combinations, all PostgreSQL, REST, Clean Architecture, single service. Each language comes with the `minimal` and `crud` examples, and each also comes with JWT auth:
+Thirty-six combinations, all PostgreSQL, REST, single service. The architecture is `clean` (the default) or `mvc`. Each language comes with the `minimal` and `crud` examples. JWT auth comes with `clean` only; `mvc` has no auth:
 
 | Id | Language | Framework | Data access | Example | Auth |
 |---|---|---|---|---|---|
@@ -90,6 +91,9 @@ Twenty-four combinations, all PostgreSQL, REST, Clean Architecture, single servi
 | `go-gin-postgres-pgx-clean-crud-jwt` | Go 1.25+ | Gin | pgx | crud | jwt |
 | `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-clean-<minimal\|crud>` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | minimal or crud | none |
 | `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-clean-<minimal\|crud>-jwt` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | minimal or crud | jwt |
+| `rust-axum-postgres-sqlx-mvc-<minimal\|crud>` (2) | Rust 1.94+ | Axum | SQLx | minimal or crud | none |
+| `go-gin-postgres-pgx-mvc-<minimal\|crud>` (2) | Go 1.25+ | Gin | pgx | minimal or crud | none |
+| `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-mvc-<minimal\|crud>` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | minimal or crud | none |
 
 
 For Java, `scripts/e2e/run.sh` takes a shell script that runs `exec java -jar <jar>` as the server binary.
@@ -126,7 +130,7 @@ The skill refuses what the registry does not support (another language, MySQL, K
 
 ## Planned
 
-JWT auth for Rust, the `mvc` architecture for Go, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.
+JWT auth for the `mvc` architecture, a Claude Skill and a web interface. Other values are rejected with `not_supported_yet` until they work.
 
 ## Development
 

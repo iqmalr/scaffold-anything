@@ -1,0 +1,39 @@
+package routes
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/controllers"
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+func SetupRouter(store *models.Store) *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	health := controllers.NewHealthController(store)
+	items := controllers.NewItemController(store)
+
+	router := gin.New()
+	router.HandleMethodNotAllowed = true
+	router.Use(gin.Recovery())
+	router.NoRoute(func(c *gin.Context) {
+		utils.RespondError(c, http.StatusNotFound, "not_found", "route not found")
+	})
+	router.NoMethod(func(c *gin.Context) {
+		utils.RespondError(c, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+	})
+
+	router.GET("/health", health.Health)
+	router.GET("/ready", health.Ready)
+	group := router.Group("/api/v1/items")
+	group.GET("", items.List)
+	group.POST("", items.Create)
+{%- if example == "crud" %}
+	group.GET("/:id", items.Get)
+	group.PUT("/:id", items.Replace)
+	group.DELETE("/:id", items.Remove)
+{%- endif %}
+	return router
+}

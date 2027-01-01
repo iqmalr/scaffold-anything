@@ -1,0 +1,105 @@
+# {{ project_name }}
+
+A REST API built with Gin, pgx and PostgreSQL, organized as MVC: controllers, models and routes in flat packages.
+
+## Prerequisites
+
+- Go {{ language_min_version }} or newer
+- A reachable PostgreSQL server
+
+## Run
+
+```bash
+createdb {{ database_name }}                  # or create the database any way you like
+cp .env.example .env             # then edit DATABASE_URL if needed
+go run .
+```
+
+Migrations are applied at startup. The server listens on `127.0.0.1:3000` unless `HOST` or `PORT` say otherwise.
+
+## Configuration
+
+| Variable | Required | Default |
+|---|---|---|
+| `DATABASE_URL` | yes | none |
+| `HOST` | no | `127.0.0.1` |
+| `PORT` | no | `3000` |
+| `LOG_LEVEL` | no | `info` |
+{%- if "docker" in delivery %}
+
+## Docker
+{%- if "compose" in delivery %}
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+The API listens on `localhost:3000`; `PORT` in `.env` changes the host port. PostgreSQL runs in the `db` service and keeps its data in the `db-data` volume; `POSTGRES_PASSWORD` in `.env` changes its password. `docker compose down` stops both, and `docker compose down -v` also deletes the data.
+{%- else %}
+
+```bash
+docker build -t {{ project_name }} .
+docker run --rm -p 3000:3000 -e DATABASE_URL=postgres://user:password@host:5432/{{ database_name }} {{ project_name }}
+```
+
+`DATABASE_URL` must point at a PostgreSQL server the container can reach. Add `compose` to `--delivery` to get a `compose.yaml` with the database included.
+{%- endif %}
+{%- endif %}
+
+## Test
+
+```bash
+go test ./...                                          # no database needed
+DATABASE_URL=postgres://... go test -tags integration ./...   # tests against PostgreSQL
+```
+
+The integration tests create and drop their own temporary databases, so the user in `DATABASE_URL` needs the right to create databases.
+
+## Endpoints
+
+| Method and path | Result |
+|---|---|
+| `GET /health` | `200`, the process is up |
+| `GET /ready` | `200` if the database answers, otherwise `503` |
+| `POST /api/v1/items` | `201` with the new item |
+{%- if example == "crud" %}
+| `GET /api/v1/items?limit=20&offset=0` | list, `limit` 1 to 100 |
+| `GET /api/v1/items/{id}` | the item, or `404` |
+| `PUT /api/v1/items/{id}` | replaces `name` and `description` |
+| `DELETE /api/v1/items/{id}` | `204`, or `404` |
+{%- else %}
+| `GET /api/v1/items` | the first 100 items ordered by `id`, no query parameters |
+{%- endif %}
+
+```bash
+curl -X POST localhost:3000/api/v1/items \
+  -H 'content-type: application/json' \
+  -d '{"name":"pen","description":"blue"}'
+```
+
+Errors always look like `{"error":{"code":"not_found","message":"item not found"}}`.
+{%- if example != "crud" %}
+
+This is the minimal example: a connector plus one resource with `POST` and a list. Routes with an `{id}` answer `404`. For `GET`, `PUT`, `DELETE` and paging, generate with `sany create --language go --architecture mvc --example crud`, or add them by following the steps below.
+{%- endif %}
+
+## Layout
+
+| Package | Holds | May import |
+|---|---|---|
+| `models` | structs, validation and the SQL queries (`Store`) | `pgx` only |
+| `controllers` | HTTP handlers and error mapping | `models`, `utils`, `gin` |
+| `routes` | the router | `controllers`, `models`, `utils`, `gin` |
+| `utils` | the JSON error format | `gin` |
+| `config` | environment variables, the database pool, the migration runner | `pgx` |
+| `main.go` | wires the packages together | everything |
+
+`tests/architecture_test.go` fails if a package imports something it must not. A model that holds its own queries needs a database for anything beyond validation, so the tests of the query code are the integration tests.
+
+## Add a new resource
+
+1. Add a migration in `migrations/`.
+2. Add the struct, validation and queries in `models/`, as methods of `Store`.
+3. Add a controller in `controllers/`.
+4. Register its routes in `routes/routes.go`.

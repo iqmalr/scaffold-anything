@@ -1,0 +1,38 @@
+package {{ package_name }}.config;
+
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+
+record DatabaseUrl(String jdbcUrl, String user, String password) {
+  private static final String FORMAT =
+      "DATABASE_URL must look like postgres://user:password@host:port/database";
+
+  static DatabaseUrl parse(String value) {
+    if (value == null || value.isBlank()) {
+      throw new IllegalStateException("DATABASE_URL is required");
+    }
+    URI uri;
+    try {
+      uri = URI.create(value);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalStateException(FORMAT);
+    }
+    var scheme = uri.getScheme();
+    if (!("postgres".equals(scheme) || "postgresql".equals(scheme)) || uri.getHost() == null) {
+      throw new IllegalStateException(FORMAT);
+    }
+    var port = uri.getPort() < 0 ? 5432 : uri.getPort();
+    var query = uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery();
+    var userInfo = uri.getRawUserInfo() == null ? "" : uri.getRawUserInfo();
+    var parts = userInfo.split(":", 2);
+    return new DatabaseUrl(
+        "jdbc:postgresql://" + uri.getHost() + ":" + port + uri.getRawPath() + query,
+        decode(parts[0]),
+        parts.length > 1 ? decode(parts[1]) : "");
+  }
+
+  private static String decode(String value) {
+    return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
+  }
+}

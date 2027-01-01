@@ -1,0 +1,24 @@
+package {{ package_name }}.repository;
+
+import {{ package_name }}.entity.Item;
+import {{ package_name }}.model.request.ItemRequest;
+import java.util.List;
+{%- if example == "crud" %}
+import java.util.Optional;
+{%- endif %}
+
+public interface ItemRepository {
+  Item create(ItemRequest item);
+
+  List<Item> list(long limit, long offset);
+
+  void check();
+{%- if example == "crud" %}
+
+  Optional<Item> get(long id);
+
+  Optional<Item> replace(long id, ItemRequest item);
+
+  boolean delete(long id);
+{%- endif %}
+}

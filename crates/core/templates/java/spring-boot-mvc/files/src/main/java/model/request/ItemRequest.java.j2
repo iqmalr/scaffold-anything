@@ -1,0 +1,23 @@
+package {{ package_name }}.model.request;
+
+import {{ package_name }}.exception.ValidationException;
+
+public record ItemRequest(String name, String description) {
+  public static final int NAME_MAX = 120;
+  public static final int DESCRIPTION_MAX = 1000;
+
+  public ItemRequest validated() {
+    var trimmed = name == null ? "" : name.strip();
+    if (trimmed.isEmpty() || length(trimmed) > NAME_MAX) {
+      throw new ValidationException("name must be 1 to 120 characters");
+    }
+    if (description != null && length(description) > DESCRIPTION_MAX) {
+      throw new ValidationException("description must be at most 1000 characters");
+    }
+    return new ItemRequest(trimmed, description);
+  }
+
+  private static int length(String value) {
+    return value.codePointCount(0, value.length());
+  }
+}

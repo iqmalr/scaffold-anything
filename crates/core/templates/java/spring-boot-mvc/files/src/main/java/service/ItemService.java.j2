@@ -1,0 +1,24 @@
+package {{ package_name }}.service;
+
+import {{ package_name }}.entity.Item;
+import {{ package_name }}.model.request.ItemRequest;
+import java.util.List;
+
+public interface ItemService {
+  Item create(ItemRequest item);
+{%- if example == "crud" %}
+
+  List<Item> list(Long limit, Long offset);
+
+  Item get(long id);
+
+  Item replace(long id, ItemRequest item);
+
+  void delete(long id);
+{%- else %}
+
+  List<Item> list();
+{%- endif %}
+
+  void check();
+}

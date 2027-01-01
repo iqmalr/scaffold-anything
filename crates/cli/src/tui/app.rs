@@ -1150,4 +1150,43 @@ mod tests {
         let files = sany_write::with_manifest(&config, files).unwrap();
         assert_eq!(files, ready.files);
     }
+
+    fn files_of_printed_command(command: &str) -> Vec<sany_core::File> {
+        let words: Vec<String> = command
+            .replace(" \"\"", "=")
+            .replace('"', "")
+            .replace("--delivery =", "--delivery=")
+            .split_whitespace()
+            .map(String::from)
+            .collect();
+        let crate::Command::Create { fields, .. } =
+            crate::Cli::try_parse_from(words).unwrap().command
+        else {
+            panic!("not a create command");
+        };
+        let (config, files) = crate::plan(fields.into_raw().ok().unwrap()).ok().unwrap();
+        sany_write::with_manifest(&config, files).unwrap()
+    }
+
+    #[test]
+    fn every_language_offers_mvc_and_the_command_gives_the_same_files() {
+        for language in ["rust", "go", "java"] {
+            let mut app = App::new(
+                State::new(&RawConfig {
+                    stack: Some(sany_core::RawStack {
+                        language: Some(language.into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                PathBuf::from("."),
+            );
+            focus_on(&mut app, "architecture");
+            press(&mut app, KeyCode::Right);
+            let ready = app.state.preview.ready.as_ref().unwrap();
+            assert!(app.state.preview.issues.is_empty(), "{language}");
+            assert!(ready.command.contains("--architecture mvc"), "{language}");
+            assert_eq!(files_of_printed_command(&ready.command), ready.files);
+        }
+    }
 }

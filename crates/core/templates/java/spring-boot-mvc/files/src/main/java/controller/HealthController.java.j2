@@ -1,0 +1,39 @@
+package {{ package_name }}.controller;
+
+import {{ package_name }}.model.response.ErrorResponse;
+import {{ package_name }}.service.ItemService;
+import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class HealthController {
+  private static final Logger LOG = LoggerFactory.getLogger(HealthController.class);
+
+  private final ItemService items;
+
+  public HealthController(ItemService items) {
+    this.items = items;
+  }
+
+  @GetMapping("/health")
+  public Map<String, String> health() {
+    return Map.of("status", "ok");
+  }
+
+  @GetMapping("/ready")
+  public ResponseEntity<Object> ready() {
+    try {
+      items.check();
+    } catch (RuntimeException e) {
+      LOG.error("readiness check failed", e);
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(ErrorResponse.of("unavailable", "service is not ready"));
+    }
+    return ResponseEntity.ok(health());
+  }
+}

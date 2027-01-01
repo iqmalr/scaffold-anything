@@ -1,0 +1,104 @@
+# {{ project_name }}
+
+A REST API built with Axum, SQLx and PostgreSQL, organized as MVC: controllers, models and routes in flat modules.
+
+## Prerequisites
+
+- Rust {{ language_min_version }} or newer
+- A reachable PostgreSQL server
+
+## Run
+
+```bash
+createdb {{ database_name }}                  # or create the database any way you like
+cp .env.example .env             # then edit DATABASE_URL if needed
+cargo run
+```
+
+Migrations are applied at startup. The server listens on `127.0.0.1:3000` unless `HOST` or `PORT` say otherwise.
+
+## Configuration
+
+| Variable | Required | Default |
+|---|---|---|
+| `DATABASE_URL` | yes | none |
+| `HOST` | no | `127.0.0.1` |
+| `PORT` | no | `3000` |
+| `RUST_LOG` | no | `info` |
+{%- if "docker" in delivery %}
+
+## Docker
+{%- if "compose" in delivery %}
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+The API listens on `localhost:3000`; `PORT` in `.env` changes the host port. PostgreSQL runs in the `db` service and keeps its data in the `db-data` volume; `POSTGRES_PASSWORD` in `.env` changes its password. `docker compose down` stops both, and `docker compose down -v` also deletes the data.
+{%- else %}
+
+```bash
+docker build -t {{ project_name }} .
+docker run --rm -p 3000:3000 -e DATABASE_URL=postgres://user:password@host:5432/{{ database_name }} {{ project_name }}
+```
+
+`DATABASE_URL` must point at a PostgreSQL server the container can reach. Add `compose` to `--delivery` to get a `compose.yaml` with the database included.
+{%- endif %}
+{%- endif %}
+
+## Test
+
+```bash
+cargo test                                         # no database needed
+DATABASE_URL=postgres://... cargo test -- --ignored   # tests against PostgreSQL
+```
+
+The database tests use `#[sqlx::test]`, which creates and drops a temporary database for each test, so the user in `DATABASE_URL` needs the right to create databases.
+
+## Endpoints
+
+| Method and path | Result |
+|---|---|
+| `GET /health` | `200`, the process is up |
+| `GET /ready` | `200` if the database answers, otherwise `503` |
+| `POST /api/v1/items` | `201` with the new item |
+{%- if example == "crud" %}
+| `GET /api/v1/items?limit=20&offset=0` | list, `limit` 1 to 100 |
+| `GET /api/v1/items/{id}` | the item, or `404` |
+| `PUT /api/v1/items/{id}` | replaces `name` and `description` |
+| `DELETE /api/v1/items/{id}` | `204`, or `404` |
+{%- else %}
+| `GET /api/v1/items` | the first 100 items ordered by `id`, no query parameters |
+{%- endif %}
+
+```bash
+curl -X POST localhost:3000/api/v1/items \
+  -H 'content-type: application/json' \
+  -d '{"name":"pen","description":"blue"}'
+```
+
+Errors always look like `{"error":{"code":"not_found","message":"item not found"}}`.
+{%- if example != "crud" %}
+
+This is the minimal example: a connector plus one resource with `POST` and a list. Routes with an `{id}` answer `404`. For `GET`, `PUT`, `DELETE` and paging, generate with `sany create --architecture mvc --example crud`, or add them by following the steps below.
+{%- endif %}
+
+## Layout
+
+| Module | Holds | May use |
+|---|---|---|
+| `src/models` | structs, validation and the SQL queries (`Store`) | `sqlx`, `serde` |
+| `src/controllers` | HTTP handlers and error mapping | `models`, `axum` |
+| `src/routes.rs` | the router | `controllers`, `models`, `axum` |
+| `src/config.rs` | environment variables | the standard library |
+| `src/main.rs` | wires the modules together | everything |
+
+`tests/architecture.rs` fails if a module uses something it must not. A model that holds its own queries needs a database for anything beyond validation, so the tests of the query code are the database tests.
+
+## Add a new resource
+
+1. Add a migration in `migrations/`.
+2. Add the struct, validation and queries in `src/models`, as methods of `Store`.
+3. Add a controller in `src/controllers`.
+4. Register its routes in `src/routes.rs`.
