@@ -121,12 +121,17 @@ The `config` argument has the same fields as `sany.yaml`.
 The skill tells Claude Code how to turn a request such as "a Go API with login and Docker" into a validated `sany` configuration, generate the project, run the checks and report the result. It uses the MCP server when it is connected and the `sany` CLI otherwise.
 
 ```bash
-mkdir -p ~/.claude/skills/scaffold-anything
-curl -fsSL https://raw.githubusercontent.com/iqmalr/scaffold-anything/main/integrations/claude-code/skills/scaffold-anything/SKILL.md \
-  -o ~/.claude/skills/scaffold-anything/SKILL.md
+dir=~/.claude/skills/scaffold-anything
+base=https://raw.githubusercontent.com/iqmalr/scaffold-anything/main/integrations/claude-code/skills/scaffold-anything
+mkdir -p "$dir"
+for f in SKILL tools rules interview refuse generate checks deep-checks report; do
+  curl -fsSL "$base/$f.md" -o "$dir/$f.md"
+done
 ```
 
-The skill refuses what the registry does not support (another language, MySQL, Kubernetes) and asks instead of substituting. `integrations/claude-code/requests.json` holds sixteen written requests with the expected combination or refusal. `cargo test` checks them against the registry, so a registry change that breaks one fails the build.
+`SKILL.md` is only an index. The steps live in the other files, and Claude reads each one when it reaches that step. When the request names no language the skill asks up to three questions (language, example, auth). With Docker and the user's permission it also runs the database and HTTP checks, including the JWT flow, and removes the containers it started.
+
+The skill refuses what the registry does not support (another language, MySQL, Kubernetes) and asks instead of substituting. `integrations/claude-code/requests.json` holds forty-seven written requests with the expected combination or refusal. `cargo test` checks them against the registry, so a registry change that breaks one fails the build.
 
 ## Planned
 
