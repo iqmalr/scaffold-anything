@@ -242,5 +242,367 @@
     "expect": {
       "combination": "java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt"
     }
+  },
+  {
+    "request": "Rust API with the MVC architecture",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "architecture": "mvc"
+    },
+    "expect": {
+      "combination": "rust-axum-postgres-sqlx-mvc-minimal"
+    }
+  },
+  {
+    "request": "Go Gin backend, MVC layout, with CRUD",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "architecture": "mvc",
+      "example": "crud"
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-mvc-crud"
+    }
+  },
+  {
+    "request": "Spring Boot with MVC, Gradle and JPA",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java",
+        "build_tool": "gradle",
+        "data_access": "jpa"
+      },
+      "architecture": "mvc"
+    },
+    "expect": {
+      "combination": "java-spring-boot-postgres-jpa-gradle-mvc-minimal"
+    }
+  },
+  {
+    "request": "Buatkan API Java dengan Maven dan JDBC, lengkap CRUD",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java",
+        "build_tool": "maven",
+        "data_access": "jdbc"
+      },
+      "example": "crud"
+    },
+    "expect": {
+      "combination": "java-spring-boot-postgres-jdbc-maven-clean-crud"
+    }
+  },
+  {
+    "request": "Rust CRUD API with JWT auth",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "example": "crud",
+      "auth": "jwt"
+    },
+    "expect": {
+      "combination": "rust-axum-postgres-sqlx-clean-crud-jwt"
+    }
+  },
+  {
+    "request": "API Go dengan login JWT dan CRUD lengkap",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "example": "crud",
+      "auth": "jwt"
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-clean-crud-jwt"
+    }
+  },
+  {
+    "request": "Java Spring Boot API with Gradle, JWT and CRUD",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java",
+        "build_tool": "gradle"
+      },
+      "example": "crud",
+      "auth": "jwt"
+    },
+    "expect": {
+      "combination": "java-spring-boot-postgres-jdbc-gradle-clean-crud-jwt"
+    }
+  },
+  {
+    "request": "API Go dengan Dockerfile saja, tanpa compose",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "delivery": [
+        "docker"
+      ]
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-clean-minimal"
+    }
+  },
+  {
+    "request": "Go API with Docker and Compose, CRUD",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "example": "crud",
+      "delivery": [
+        "docker",
+        "compose"
+      ]
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-clean-crud"
+    }
+  },
+  {
+    "request": "Spring Boot API on JDK 25",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java",
+        "language_version": "25"
+      }
+    },
+    "expect": {
+      "combination": "java-spring-boot-postgres-jdbc-maven-clean-minimal"
+    }
+  },
+  {
+    "request": "bikin api golang",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      }
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-clean-minimal"
+    }
+  },
+  {
+    "request": "Tolong buatkan backend Spring Boot pakai Hibernate",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java",
+        "data_access": "jpa"
+      }
+    },
+    "expect": {
+      "combination": "java-spring-boot-postgres-jpa-maven-clean-minimal"
+    }
+  },
+  {
+    "request": "Rust MVC API with JWT login",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "architecture": "mvc",
+      "auth": "jwt"
+    },
+    "expect": {
+      "refuse": {
+        "field": "",
+        "code": "unsupported_combination"
+      }
+    }
+  },
+  {
+    "request": "Go API built with Gradle",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go",
+        "build_tool": "gradle"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "",
+        "code": "unsupported_combination"
+      }
+    }
+  },
+  {
+    "request": "Rust API with MongoDB",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust",
+        "database": "mongodb"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "stack.database",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "NestJS API in TypeScript",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "typescript"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "stack.language",
+        "code": "not_supported_yet"
+      }
+    }
+  },
+  {
+    "request": "Buat API Rust dengan arsitektur hexagonal",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "architecture": "hexagonal"
+    },
+    "expect": {
+      "refuse": {
+        "field": "architecture",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "Go API with GraphQL",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "communication": [
+        "graphql"
+      ]
+    },
+    "expect": {
+      "refuse": {
+        "field": "communication",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "Java API with Terraform files",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java"
+      },
+      "delivery": [
+        "terraform"
+      ]
+    },
+    "expect": {
+      "refuse": {
+        "field": "delivery",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "Rust API with OAuth login",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust"
+      },
+      "auth": "oauth"
+    },
+    "expect": {
+      "refuse": {
+        "field": "auth",
+        "code": "unknown_value"
+      }
+    }
+  },
+  {
+    "request": "What is the difference between Gin and Echo in Go?",
+    "expect": {
+      "no_project": true
+    }
+  },
+  {
+    "request": "Fix the bug in my existing Go handler: it returns 500 when the body is empty",
+    "expect": {
+      "no_project": true
+    }
+  },
+  {
+    "request": "Jelaskan apa itu JWT dan kapan dipakai",
+    "expect": {
+      "no_project": true
+    }
+  },
+  {
+    "request": "Add a new endpoint to my existing Rust project",
+    "expect": {
+      "no_project": true
+    }
+  },
+  {
+    "request": "Write a Python script that renames all files in a folder to lowercase",
+    "expect": {
+      "no_project": true
+    }
+  },
+  {
+    "request": "Bikin backend buat aplikasi todo",
+    "expect": {
+      "ask": true
+    }
+  },
+  {
+    "request": "I need an API for my online store",
+    "expect": {
+      "ask": true
+    }
+  },
+  {
+    "request": "Make me a backend",
+    "expect": {
+      "ask": true
+    }
+  },
+  {
+    "request": "Tolong buatkan REST API untuk aplikasi kasir",
+    "expect": {
+      "ask": true
+    }
+  },
+  {
+    "request": "Scaffold a backend service with login for a booking app",
+    "expect": {
+      "ask": true
+    }
   }
 ]
