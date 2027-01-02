@@ -1,9 +1,25 @@
 use std::env;
+{%- if auth == "jwt" %}
+use std::time::Duration;
+
+pub const MIN_SECRET_BYTES: usize = 32;
+const MAX_ACCESS_TTL: Duration = Duration::from_secs(24 * 3600);
+const MAX_REFRESH_TTL: Duration = Duration::from_secs(30 * 24 * 3600);
+
+pub struct JwtConfig {
+    pub secret: String,
+    pub access_ttl: Duration,
+    pub refresh_ttl: Duration,
+}
+{%- endif %}
 
 pub struct Config {
     pub database_url: String,
     pub host: String,
     pub port: u16,
+{%- if auth == "jwt" %}
+    pub jwt: JwtConfig,
+{%- endif %}
 }
 
 impl Config {
@@ -17,6 +33,81 @@ impl Config {
                     .map_err(|_| format!("PORT is not a valid port: {p}"))?,
                 Err(_) => 3000,
             },
+{%- if auth == "jwt" %}
+            jwt: JwtConfig::from_env()?,
+{%- endif %}
         })
     }
 }
+{%- if auth == "jwt" %}
+
+impl JwtConfig {
+    fn from_env() -> Result<Self, String> {
+        let secret = env::var("JWT_SECRET").unwrap_or_default();
+        if secret.len() < MIN_SECRET_BYTES {
+            return Err(format!(
+                "JWT_SECRET is required and must be at least {MIN_SECRET_BYTES} bytes"
+            ));
+        }
+        let access_ttl = duration("JWT_TTL", Duration::from_secs(15 * 60), MAX_ACCESS_TTL)?;
+        let refresh_ttl = duration(
+            "JWT_REFRESH_TTL",
+            Duration::from_secs(7 * 24 * 3600),
+            MAX_REFRESH_TTL,
+        )?;
+        if refresh_ttl <= access_ttl {
+            return Err("JWT_REFRESH_TTL must be longer than JWT_TTL".into());
+        }
+        Ok(Self {
+            secret,
+            access_ttl,
+            refresh_ttl,
+        })
+    }
+}
+
+fn duration(key: &str, fallback: Duration, limit: Duration) -> Result<Duration, String> {
+    let Ok(raw) = env::var(key) else {
+        return Ok(fallback);
+    };
+    parse_duration(&raw)
+        .filter(|value| !value.is_zero() && *value <= limit)
+        .ok_or_else(|| {
+            format!(
+                "{key} must be a duration such as 15m, above zero and at most {}h: {raw}",
+                limit.as_secs() / 3600
+            )
+        })
+}
+
+fn parse_duration(raw: &str) -> Option<Duration> {
+    let (digits, unit) = raw.split_at(raw.len().checked_sub(1)?);
+    let seconds_per_unit = match unit {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        _ => return None,
+    };
+    let count: u64 = digits.parse().ok()?;
+    count.checked_mul(seconds_per_unit).map(Duration::from_secs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations_take_s_m_and_h() {
+        assert_eq!(parse_duration("30s"), Some(Duration::from_secs(30)));
+        assert_eq!(parse_duration("15m"), Some(Duration::from_secs(900)));
+        assert_eq!(parse_duration("168h"), Some(Duration::from_secs(604_800)));
+    }
+
+    #[test]
+    fn other_durations_are_refused() {
+        for raw in ["", "m", "15", "-5m", "1.5h", "1d", "15 m", "abcm"] {
+            assert_eq!(parse_duration(raw), None, "{raw:?}");
+        }
+    }
+}
+{%- endif %}

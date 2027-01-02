@@ -1,4 +1,7 @@
-use axum::Router;
+{% if auth == "jwt" %}use std::sync::Arc;
+use std::time::Duration;
+
+{% endif %}use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
@@ -6,15 +9,43 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use {{ crate_name }}::models::item::Store;
-use {{ crate_name }}::routes::router;
+{% if auth == "jwt" %}use {{ crate_name }}::models::auth::{AuthDependencies, AuthService};
+{% endif %}use {{ crate_name }}::models::item::Store;
+{% if auth == "jwt" %}use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
+use {{ crate_name }}::models::user_store::UserStore;
+{% endif %}use {{ crate_name }}::routes::router;
+{% if auth == "jwt" %}use {{ crate_name }}::utils::bcrypt::BcryptHasher;
+use {{ crate_name }}::utils::jwt::JwtTokens;
 
+const SECRET: &[u8] = b"test-secret-0123456789-abcdefghijklmnop";
+
+fn tokens() -> Arc<JwtTokens> {
+    Arc::new(JwtTokens::new(SECRET, Duration::from_secs(900)))
+}
+
+async fn app(pool: PgPool) -> Router {
+    let auth = AuthService::new(AuthDependencies {
+        users: Arc::new(UserStore::new(pool.clone())),
+        hasher: BcryptHasher::new(4),
+        tokens: tokens(),
+        refresh_store: Arc::new(RefreshTokenStore::new(pool.clone())),
+        refresh_ttl: Duration::from_secs(3600),
+    })
+    .await
+    .unwrap();
+    router(Store::new(pool), auth, tokens())
+}
+{% else %}
 fn app(pool: PgPool) -> Router {
     router(Store::new(pool))
 }
-
+{% endif %}
 async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
     let mut builder = Request::builder().method(method).uri(uri);
+{%- if auth == "jwt" %}
+    let (token, _) = tokens().issue(1).unwrap();
+    builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+{%- endif %}
     let body = match body {
         Some(v) => {
             builder = builder.header(header::CONTENT_TYPE, "application/json");
@@ -42,7 +73,7 @@ async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (St
 #[sqlx::test]
 #[ignore = "needs DATABASE_URL"]
 async fn ready_{{ "and_crud" if example == "crud" else "create_and_list" }}_against_postgres(pool: PgPool) {
-    let app = app(pool);
+    let app = app(pool){{ ".await" if auth == "jwt" else "" }};
     assert_eq!(call(&app, "GET", "/ready", None).await.0, StatusCode::OK);
 
     let (status, created) = call(

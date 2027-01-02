@@ -1,5 +1,5 @@
 id: rust/axum-mvc
-version: 0.1.0
+version: 0.2.0
 schema_version: "1"
 language_min_version: "1.94"
 files:
@@ -16,19 +16,49 @@ files:
   - path: Cargo.toml
   - path: README.md
   - path: migrations/0001_create_items.sql
+  - path: migrations/0002_create_users.sql
+    when: auth == "jwt"
+  - path: migrations/0003_create_refresh_tokens.sql
+    when: auth == "jwt"
   - path: rust-toolchain.toml
     when: language_version != "latest"
   - path: src/config.rs
+  - path: src/controllers/auth_controller.rs
+    when: auth == "jwt"
   - path: src/controllers/error.rs
   - path: src/controllers/health_controller.rs
   - path: src/controllers/item_controller.rs
   - path: src/controllers/mod.rs
   - path: src/lib.rs
   - path: src/main.rs
+  - path: src/middleware.rs
+    when: auth == "jwt"
+  - path: src/models/auth.rs
+    when: auth == "jwt"
   - path: src/models/error.rs
   - path: src/models/item.rs
+  - path: src/models/memory_auth.rs
+    when: auth == "jwt"
   - path: src/models/mod.rs
+  - path: src/models/refresh_token_store.rs
+    when: auth == "jwt"
+  - path: src/models/user_store.rs
+    when: auth == "jwt"
   - path: src/routes.rs
+  - path: src/utils/bcrypt.rs
+    when: auth == "jwt"
+  - path: src/utils/jwt.rs
+    when: auth == "jwt"
+  - path: src/utils/mod.rs
+    when: auth == "jwt"
+  - path: src/utils/refresh_tokens.rs
+    when: auth == "jwt"
   - path: tests/architecture.rs
+  - path: tests/auth_api.rs
+    when: auth == "jwt"
+  - path: tests/auth_routes.rs
+    when: auth == "jwt"
+  - path: tests/auth_service.rs
+    when: auth == "jwt"
   - path: tests/items_api.rs
   - path: tests/routes_api.rs

@@ -1,9 +1,22 @@
-use sqlx::postgres::PgPoolOptions;
+{% if auth == "jwt" %}use std::sync::Arc;
+
+{% endif %}use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
 use {{ crate_name }}::config::Config;
+{%- if auth == "jwt" %}
+use {{ crate_name }}::models::auth::{AuthDependencies, AuthService};
+{%- endif %}
 use {{ crate_name }}::models::item::Store;
+{%- if auth == "jwt" %}
+use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
+use {{ crate_name }}::models::user_store::UserStore;
+{%- endif %}
 use {{ crate_name }}::routes::router;
+{%- if auth == "jwt" %}
+use {{ crate_name }}::utils::bcrypt::{BcryptHasher, DEFAULT_COST};
+use {{ crate_name }}::utils::jwt::JwtTokens;
+{%- endif %}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -21,9 +34,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|e| format!("cannot connect to the database: {e}"))?;
     sqlx::migrate!().run(&pool).await?;
 
-    let listener = tokio::net::TcpListener::bind((config.host.as_str(), config.port)).await?;
+{% if auth == "jwt" %}    let tokens = Arc::new(JwtTokens::new(
+        config.jwt.secret.as_bytes(),
+        config.jwt.access_ttl,
+    ));
+    let auth = AuthService::new(AuthDependencies {
+        users: Arc::new(UserStore::new(pool.clone())),
+        hasher: BcryptHasher::new(DEFAULT_COST),
+        tokens: tokens.clone(),
+        refresh_store: Arc::new(RefreshTokenStore::new(pool.clone())),
+        refresh_ttl: config.jwt.refresh_ttl,
+    })
+    .await?;
+
+{% endif %}    let listener = tokio::net::TcpListener::bind((config.host.as_str(), config.port)).await?;
     tracing::info!("listening on {}", listener.local_addr()?);
+{%- if auth == "jwt" %}
+    axum::serve(listener, router(Store::new(pool), auth, tokens))
+{%- else %}
     axum::serve(listener, router(Store::new(pool)))
+{%- endif %}
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     Ok(())

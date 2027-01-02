@@ -1,0 +1,257 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+
+use super::error::ModelError;
+use crate::utils::bcrypt::{BcryptHasher, MAX_PASSWORD_BYTES};
+use crate::utils::jwt::JwtTokens;
+use crate::utils::refresh_tokens::RandomRefreshTokens;
+
+const DUMMY_PASSWORD: &str = "password-for-unknown-emails";
+
+pub const EMAIL_MAX: usize = 254;
+pub const PASSWORD_MIN: usize = 8;
+pub const PASSWORD_MAX: usize = MAX_PASSWORD_BYTES;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct User {
+    pub id: i64,
+    pub email: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Account {
+    pub user: User,
+    pub password_hash: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Credentials {
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub password: String,
+}
+
+pub fn normalize_email(email: &str) -> String {
+    email.trim().to_lowercase()
+}
+
+impl Credentials {
+    pub fn validated_for_registration(&self) -> Result<Self, ModelError> {
+        let email = normalize_email(&self.email);
+        if !plausible_email(&email) {
+            return Err(ModelError::Validation(format!(
+                "email must look like name@example.com and be at most {EMAIL_MAX} characters"
+            )));
+        }
+        if !(PASSWORD_MIN..=PASSWORD_MAX).contains(&self.password.len()) {
+            return Err(ModelError::Validation(format!(
+                "password must be {PASSWORD_MIN} to {PASSWORD_MAX} bytes"
+            )));
+        }
+        Ok(Self {
+            email,
+            password: self.password.clone(),
+        })
+    }
+}
+
+fn plausible_email(email: &str) -> bool {
+    match email.split_once('@') {
+        Some((local, host)) => {
+            email.len() <= EMAIL_MAX
+                && !local.is_empty()
+                && !host.is_empty()
+                && !host.contains('@')
+                && !email.contains([' ', '\t', '\r', '\n'])
+        }
+        None => false,
+    }
+}
+
+#[async_trait]
+pub trait UserStorage: Send + Sync {
+    async fn create(&self, email: &str, password_hash: &str) -> Result<User, ModelError>;
+    async fn find_by_email(&self, email: &str) -> Result<Option<Account>, ModelError>;
+}
+
+#[async_trait]
+pub trait RefreshTokenStorage: Send + Sync {
+    async fn save(&self, user_id: i64, hash: &str, ttl: Duration) -> Result<(), ModelError>;
+    async fn consume(&self, hash: &str) -> Result<i64, ModelError>;
+    async fn revoke(&self, hash: &str) -> Result<(), ModelError>;
+}
+
+#[derive(Debug, Clone)]
+pub struct Session {
+    pub access_token: String,
+    pub expires_in: Duration,
+    pub refresh_token: String,
+}
+
+pub struct AuthDependencies {
+    pub users: Arc<dyn UserStorage>,
+    pub hasher: BcryptHasher,
+    pub tokens: Arc<JwtTokens>,
+    pub refresh_store: Arc<dyn RefreshTokenStorage>,
+    pub refresh_ttl: Duration,
+}
+
+#[derive(Clone)]
+pub struct AuthService {
+    users: Arc<dyn UserStorage>,
+    hasher: BcryptHasher,
+    tokens: Arc<JwtTokens>,
+    refresh_store: Arc<dyn RefreshTokenStorage>,
+    refresh_ttl: Duration,
+    dummy_hash: Arc<str>,
+}
+
+impl AuthService {
+    pub async fn new(deps: AuthDependencies) -> Result<Self, ModelError> {
+        let dummy_hash = deps
+            .hasher
+            .hash(DUMMY_PASSWORD)
+            .await
+            .map_err(ModelError::Internal)?;
+        Ok(Self {
+            users: deps.users,
+            hasher: deps.hasher,
+            tokens: deps.tokens,
+            refresh_store: deps.refresh_store,
+            refresh_ttl: deps.refresh_ttl,
+            dummy_hash: dummy_hash.into(),
+        })
+    }
+
+    pub async fn register(&self, credentials: Credentials) -> Result<User, ModelError> {
+        let valid = credentials.validated_for_registration()?;
+        let hash = self
+            .hasher
+            .hash(&valid.password)
+            .await
+            .map_err(ModelError::Internal)?;
+        self.users.create(&valid.email, &hash).await
+    }
+
+    pub async fn login(&self, credentials: Credentials) -> Result<Session, ModelError> {
+        let email = normalize_email(&credentials.email);
+        match self.users.find_by_email(&email).await? {
+            None => {
+                self.hasher
+                    .matches(&self.dummy_hash, &credentials.password)
+                    .await;
+                Err(ModelError::InvalidCredentials)
+            }
+            Some(account) => {
+                if self
+                    .hasher
+                    .matches(&account.password_hash, &credentials.password)
+                    .await
+                {
+                    self.new_session(account.user.id).await
+                } else {
+                    Err(ModelError::InvalidCredentials)
+                }
+            }
+        }
+    }
+
+    pub async fn refresh(&self, refresh_token: &str) -> Result<Session, ModelError> {
+        let user_id = self
+            .refresh_store
+            .consume(&RandomRefreshTokens.hash(refresh_token))
+            .await?;
+        self.new_session(user_id).await
+    }
+
+    pub async fn logout(&self, refresh_token: &str) -> Result<(), ModelError> {
+        self.refresh_store
+            .revoke(&RandomRefreshTokens.hash(refresh_token))
+            .await
+    }
+
+    async fn new_session(&self, user_id: i64) -> Result<Session, ModelError> {
+        let (access_token, expires_in) =
+            self.tokens.issue(user_id).map_err(ModelError::Internal)?;
+        let (refresh_token, hash) = RandomRefreshTokens
+            .generate()
+            .map_err(ModelError::Internal)?;
+        self.refresh_store
+            .save(user_id, &hash, self.refresh_ttl)
+            .await?;
+        Ok(Session {
+            access_token,
+            expires_in,
+            refresh_token,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn credentials(email: &str, password: &str) -> Credentials {
+        Credentials {
+            email: email.into(),
+            password: password.into(),
+        }
+    }
+
+    #[test]
+    fn registration_lowercases_and_trims_the_email() {
+        let valid = credentials("  Ann@Example.COM ", "password1")
+            .validated_for_registration()
+            .unwrap();
+        assert_eq!(valid.email, "ann@example.com");
+    }
+
+    #[test]
+    fn registration_rejects_implausible_emails() {
+        for email in [
+            "",
+            "ann",
+            "@example.com",
+            "ann@",
+            "a@b@c",
+            "a b@example.com",
+        ] {
+            assert!(
+                credentials(email, "password1")
+                    .validated_for_registration()
+                    .is_err(),
+                "{email}"
+            );
+        }
+        let long = format!("{}@example.com", "a".repeat(250));
+        assert!(
+            credentials(&long, "password1")
+                .validated_for_registration()
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn registration_checks_the_password_length_in_bytes() {
+        for (password, ok) in [
+            ("1234567", false),
+            ("12345678", true),
+            (&"a".repeat(72), true),
+            (&"a".repeat(73), false),
+        ] {
+            assert_eq!(
+                credentials("ann@example.com", password)
+                    .validated_for_registration()
+                    .is_ok(),
+                ok,
+                "{}",
+                password.len()
+            );
+        }
+    }
+}

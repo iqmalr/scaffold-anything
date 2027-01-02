@@ -1,16 +1,40 @@
-use axum::body::Body;
+{% if auth == "jwt" %}use std::sync::Arc;
+use std::time::Duration;
+
+{% endif %}use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use http_body_util::BodyExt;
 use serde_json::Value;
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use {{ crate_name }}::models::item::Store;
-use {{ crate_name }}::routes::router;
+{% if auth == "jwt" %}use {{ crate_name }}::models::auth::{AuthDependencies, AuthService};
+{% endif %}use {{ crate_name }}::models::item::Store;
+{% if auth == "jwt" %}use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
+use {{ crate_name }}::models::user_store::UserStore;
+{% endif %}use {{ crate_name }}::routes::router;
+{% if auth == "jwt" %}use {{ crate_name }}::utils::bcrypt::BcryptHasher;
+use {{ crate_name }}::utils::jwt::JwtTokens;
 
+const SECRET: &[u8] = b"test-secret-0123456789-abcdefghijklmnop";
+{% endif %}
 async fn call(method: &str, uri: &str, body: Option<&str>) -> (StatusCode, Value) {
     let pool = PgPool::connect_lazy("postgres://localhost/unused").unwrap();
     let mut builder = Request::builder().method(method).uri(uri);
+{%- if auth == "jwt" %}
+    let tokens = Arc::new(JwtTokens::new(SECRET, Duration::from_secs(900)));
+    let (token, _) = tokens.issue(1).unwrap();
+    builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    let auth = AuthService::new(AuthDependencies {
+        users: Arc::new(UserStore::new(pool.clone())),
+        hasher: BcryptHasher::new(4),
+        tokens: tokens.clone(),
+        refresh_store: Arc::new(RefreshTokenStore::new(pool.clone())),
+        refresh_ttl: Duration::from_secs(3600),
+    })
+    .await
+    .unwrap();
+{%- endif %}
     let body = match body {
         Some(text) => {
             builder = builder.header(header::CONTENT_TYPE, "application/json");
@@ -18,7 +42,11 @@ async fn call(method: &str, uri: &str, body: Option<&str>) -> (StatusCode, Value
         }
         None => Body::empty(),
     };
+{%- if auth == "jwt" %}
+    let response = router(Store::new(pool), auth, tokens)
+{%- else %}
     let response = router(Store::new(pool))
+{%- endif %}
         .oneshot(builder.body(body).unwrap())
         .await
         .unwrap();

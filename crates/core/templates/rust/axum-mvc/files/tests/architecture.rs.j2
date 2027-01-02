@@ -1,7 +1,49 @@
 use std::fs;
 use std::path::Path;
 
-const RULES: &[(&str, &[&str])] = &[
+{% if auth == "jwt" %}const RULES: &[(&str, &[&str])] = &[
+    (
+        "models",
+        &[
+            "axum::",
+            "tokio::",
+            "crate::controllers",
+            "crate::middleware",
+            "crate::routes",
+            "use bcrypt",
+            "use hmac",
+            "use sha2",
+            "use base64",
+            "use getrandom",
+        ],
+    ),
+    (
+        "controllers",
+        &[
+            "sqlx::",
+            "crate::routes",
+            "use bcrypt",
+            "use hmac",
+            "use sha2",
+            "use base64",
+            "use getrandom",
+        ],
+    ),
+    ("middleware", &["sqlx::", "crate::routes"]),
+    ("routes", &["sqlx::"]),
+    (
+        "utils",
+        &[
+            "axum::",
+            "sqlx::",
+            "crate::models",
+            "crate::controllers",
+            "crate::middleware",
+            "crate::routes",
+        ],
+    ),
+];
+{% else %}const RULES: &[(&str, &[&str])] = &[
     (
         "models",
         &["axum::", "tokio::", "crate::controllers", "crate::routes"],
@@ -9,7 +51,7 @@ const RULES: &[(&str, &[&str])] = &[
     ("controllers", &["sqlx::", "crate::routes"]),
     ("routes", &["sqlx::"]),
 ];
-
+{% endif %}
 fn rust_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
@@ -29,6 +71,10 @@ fn modules_respect_dependency_direction() {
         let mut files = Vec::new();
         if *module == "routes" {
             files.push(src.join("routes.rs"));
+{%- if auth == "jwt" %}
+        } else if *module == "middleware" {
+            files.push(src.join("middleware.rs"));
+{%- endif %}
         } else {
             rust_files(&src.join(module), &mut files);
         }

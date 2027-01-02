@@ -1,4 +1,7 @@
 pub mod config;
 pub mod controllers;
-pub mod models;
+{% if auth == "jwt" %}pub mod middleware;
+{% endif %}pub mod models;
 pub mod routes;
+{% if auth == "jwt" %}pub mod utils;
+{% endif %}
