@@ -9,10 +9,10 @@ Needed: a project name (ask if missing) and a parent directory (the current dire
    | Rust, Axum | `--language rust` |
    | Go, Golang, Gin | `--language go` |
    | Java, Spring, Spring Boot | `--language java` |
-   | MVC, models and controllers | `--architecture mvc` (all languages, no JWT). `clean` is the default. |
+   | MVC, models and controllers | `--architecture mvc` (all languages, with or without JWT). `clean` is the default. |
    | Gradle, Maven | `--build-tool gradle` or `maven` (Java) |
    | JPA, Hibernate | `--data-access jpa` (Java). `jdbc` is the other choice. |
-   | login, auth, JWT, tokens | `--auth jwt` (Rust, Go and Java, clean architecture) |
+   | login, auth, JWT, tokens | `--auth jwt` (Rust, Go and Java, both architectures) |
    | CRUD, full resource | `--example crud` |
    | Docker | `--delivery docker` |
    | Compose, docker-compose | `--delivery docker,compose` (`compose` needs `docker`) |
