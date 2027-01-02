@@ -1,0 +1,81 @@
+package {{ package_name }}.service.impl;
+
+import {{ package_name }}.entity.User;
+import {{ package_name }}.exception.InvalidCredentialsException;
+import {{ package_name }}.model.request.Credentials;
+import {{ package_name }}.repository.RefreshTokenRepository;
+import {{ package_name }}.repository.UserRepository;
+import {{ package_name }}.security.BcryptHasher;
+import {{ package_name }}.security.JwtTokens;
+import {{ package_name }}.security.RefreshTokens;
+import {{ package_name }}.service.AuthService;
+import java.time.Duration;
+
+public class AuthServiceImpl implements AuthService {
+  private static final String DUMMY_PASSWORD = "password-for-unknown-emails";
+
+  private final UserRepository users;
+  private final BcryptHasher hasher;
+  private final JwtTokens tokens;
+  private final RefreshTokens refreshTokens;
+  private final RefreshTokenRepository refreshStore;
+  private final Duration refreshTtl;
+  private final String dummyHash;
+
+  public AuthServiceImpl(
+      UserRepository users,
+      BcryptHasher hasher,
+      JwtTokens tokens,
+      RefreshTokens refreshTokens,
+      RefreshTokenRepository refreshStore,
+      Duration refreshTtl) {
+    this.users = users;
+    this.hasher = hasher;
+    this.tokens = tokens;
+    this.refreshTokens = refreshTokens;
+    this.refreshStore = refreshStore;
+    this.refreshTtl = refreshTtl;
+    this.dummyHash = hasher.hash(DUMMY_PASSWORD);
+  }
+
+  @Override
+  public User register(Credentials credentials) {
+    var valid = credentials.validatedForRegistration();
+    return users.create(valid.email(), hasher.hash(valid.password()));
+  }
+
+  @Override
+  public Session login(Credentials credentials) {
+    var password = credentials.password() == null ? "" : credentials.password();
+    var account = users.findByEmail(Credentials.normalizeEmail(credentials.email()));
+    if (account.isEmpty()) {
+      hasher.matches(dummyHash, password);
+      throw new InvalidCredentialsException();
+    }
+    if (!hasher.matches(account.get().passwordHash(), password)) {
+      throw new InvalidCredentialsException();
+    }
+    return newSession(account.get().user().id());
+  }
+
+  @Override
+  public Session refresh(String refreshToken) {
+    return newSession(refreshStore.consume(refreshTokens.hash(nonNull(refreshToken))));
+  }
+
+  @Override
+  public void logout(String refreshToken) {
+    refreshStore.revoke(refreshTokens.hash(nonNull(refreshToken)));
+  }
+
+  private Session newSession(long userId) {
+    var access = tokens.issue(userId);
+    var refresh = refreshTokens.generate();
+    refreshStore.save(userId, refresh.hash(), refreshTtl);
+    return new Session(access.token(), access.expiresIn(), refresh.token());
+  }
+
+  private static String nonNull(String value) {
+    return value == null ? "" : value;
+  }
+}

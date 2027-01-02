@@ -1,0 +1,17 @@
+package {{ package_name }}.service;
+
+import {{ package_name }}.entity.User;
+import {{ package_name }}.model.request.Credentials;
+import java.time.Duration;
+
+public interface AuthService {
+  record Session(String accessToken, Duration expiresIn, String refreshToken) {}
+
+  User register(Credentials credentials);
+
+  Session login(Credentials credentials);
+
+  Session refresh(String refreshToken);
+
+  void logout(String refreshToken);
+}

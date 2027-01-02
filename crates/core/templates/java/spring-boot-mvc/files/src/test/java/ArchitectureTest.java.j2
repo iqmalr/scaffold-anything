@@ -1,7 +1,8 @@
 package {{ package_name }};
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-
+{% if auth == "jwt" %}import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+{% endif %}
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -53,7 +54,8 @@ class ArchitectureTest {
               "org.springframework..",
               ROOT + ".repository..",
               ROOT + ".entity..",
-              ROOT + ".model..");
+              {% if auth == "jwt" %}ROOT + ".exception..",
+              {% endif %}ROOT + ".model..");
 
   @ArchTest
   static final ArchRule SERVICE =
@@ -69,7 +71,8 @@ class ArchitectureTest {
               ROOT + ".repository..",
               ROOT + ".entity..",
               ROOT + ".model..",
-              ROOT + ".exception..");
+              {% if auth == "jwt" %}ROOT + ".security..",
+              {% endif %}ROOT + ".exception..");
 
   @ArchTest
   static final ArchRule CONTROLLER =
@@ -80,12 +83,38 @@ class ArchitectureTest {
           .onlyDependOnClassesThat()
           .resideInAnyPackage(
               "java..",
-              "org.slf4j..",
+              {% if auth == "jwt" %}"com.fasterxml.jackson.annotation..",
+              {% endif %}"org.slf4j..",
               "org.springframework..",
               "tools.jackson..",
               ROOT + ".controller..",
               ROOT + ".service..",
               ROOT + ".entity..",
               ROOT + ".model..",
+              ROOT + ".exception..");{%- if auth == "jwt" %}
+
+  @ArchTest
+  static final ArchRule SECURITY =
+      classes()
+          .that()
+          .resideInAPackage(ROOT + ".security..")
+          .should()
+          .onlyDependOnClassesThat()
+          .resideInAnyPackage(
+              "java..",
+              "com.nimbusds..",
+              "org.slf4j..",
+              "org.springframework.security.crypto..",
+              ROOT + ".security..",
               ROOT + ".exception..");
+
+  @ArchTest
+  static final ArchRule CRYPTO_LIBRARIES =
+      noClasses()
+          .that()
+          .resideOutsideOfPackages(ROOT + ".security..", ROOT + ".config..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("com.nimbusds..", "org.springframework.security..");
+{%- endif %}
 }

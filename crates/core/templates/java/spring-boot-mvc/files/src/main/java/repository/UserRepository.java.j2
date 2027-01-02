@@ -1,0 +1,11 @@
+package {{ package_name }}.repository;
+
+import {{ package_name }}.entity.Account;
+import {{ package_name }}.entity.User;
+import java.util.Optional;
+
+public interface UserRepository {
+  User create(String email, String passwordHash);
+
+  Optional<Account> findByEmail(String email);
+}

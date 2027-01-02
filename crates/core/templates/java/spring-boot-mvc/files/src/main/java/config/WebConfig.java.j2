@@ -1,0 +1,22 @@
+package {{ package_name }}.config;
+
+import {{ package_name }}.security.JwtTokens;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+@Configuration
+public class WebConfig implements WebMvcConfigurer {
+  private final JwtTokens tokens;
+
+  public WebConfig(JwtTokens tokens) {
+    this.tokens = tokens;
+  }
+
+  @Override
+  public void addInterceptors(InterceptorRegistry registry) {
+    registry
+        .addInterceptor(new BearerTokenInterceptor(tokens))
+        .addPathPatterns("/api/v1/items", "/api/v1/items/**");
+  }
+}

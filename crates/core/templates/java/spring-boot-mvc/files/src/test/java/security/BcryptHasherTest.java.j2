@@ -1,0 +1,30 @@
+package {{ package_name }}.security;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class BcryptHasherTest {
+  private final BcryptHasher hasher = new BcryptHasher(4);
+
+  @Test
+  void aHashMatchesOnlyItsPassword() {
+    var hash = hasher.hash("password1");
+    assertTrue(hash.startsWith("$2"));
+    assertTrue(hasher.matches(hash, "password1"));
+    assertFalse(hasher.matches(hash, "password2"));
+  }
+
+  @Test
+  void twoHashesOfOnePasswordDiffer() {
+    assertNotEquals(hasher.hash("password1"), hasher.hash("password1"));
+  }
+
+  @Test
+  void aLongPasswordNeverMatches() {
+    var hash = hasher.hash("password1");
+    assertFalse(hasher.matches(hash, "a".repeat(73)));
+  }
+}

@@ -1,0 +1,82 @@
+package {{ package_name }}.security;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import {{ package_name }}.exception.UnauthorizedException;
+import java.text.ParseException;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.Date;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public class JwtTokens {
+  public record Issued(String token, Duration expiresIn) {}
+
+  private static final Logger LOG = LoggerFactory.getLogger(JwtTokens.class);
+
+  private final byte[] secret;
+  private final Duration ttl;
+  private final Clock clock;
+
+  public JwtTokens(byte[] secret, Duration ttl) {
+    this(secret, ttl, Clock.systemUTC());
+  }
+
+  JwtTokens(byte[] secret, Duration ttl, Clock clock) {
+    this.secret = secret.clone();
+    this.ttl = ttl;
+    this.clock = clock;
+  }
+
+  public Issued issue(long userId) {
+    var now = clock.instant();
+    var claims =
+        new JWTClaimsSet.Builder()
+            .subject(Long.toString(userId))
+            .issueTime(Date.from(now))
+            .expirationTime(Date.from(now.plus(ttl)))
+            .build();
+    var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.HS256), claims);
+    try {
+      jwt.sign(new MACSigner(secret));
+    } catch (JOSEException e) {
+      throw new IllegalStateException("cannot sign the token", e);
+    }
+    return new Issued(jwt.serialize(), ttl);
+  }
+
+  public long verify(String token) {
+    try {
+      return check(token);
+    } catch (ParseException | JOSEException | RuntimeException e) {
+      LOG.debug("token rejected: {}", e.getMessage());
+      throw new UnauthorizedException();
+    }
+  }
+
+  private long check(String token) throws ParseException, JOSEException {
+    var jwt = SignedJWT.parse(token);
+    if (!JWSAlgorithm.HS256.equals(jwt.getHeader().getAlgorithm())) {
+      throw new IllegalArgumentException("algorithm must be HS256");
+    }
+    if (!jwt.verify(new MACVerifier(secret))) {
+      throw new IllegalArgumentException("signature does not match");
+    }
+    var claims = jwt.getJWTClaimsSet();
+    var expires = claims.getExpirationTime();
+    if (expires == null || !expires.toInstant().isAfter(clock.instant())) {
+      throw new IllegalArgumentException("token has expired or has no exp");
+    }
+    var userId = Long.parseLong(claims.getSubject());
+    if (userId < 1) {
+      throw new IllegalArgumentException("the subject is not a user id");
+    }
+    return userId;
+  }
+}

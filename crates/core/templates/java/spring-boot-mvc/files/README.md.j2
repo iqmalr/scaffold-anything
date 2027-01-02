@@ -13,6 +13,9 @@ A REST API built with Spring Boot, {{ "Spring Data JPA" if data_access == "jpa" 
 ```bash
 createdb {{ database_name }}                  # or create the database any way you like
 cp .env.example .env             # then edit DATABASE_URL if needed
+{%- if auth == "jwt" %}
+openssl rand -base64 48          # put the output in .env as JWT_SECRET
+{%- endif %}
 {%- if build_tool == "gradle" %}
 ./gradlew bootRun
 {%- else %}
@@ -21,6 +24,10 @@ cp .env.example .env             # then edit DATABASE_URL if needed
 ```
 
 Migrations are applied at startup. The server listens on `127.0.0.1:3000` unless `HOST` or `PORT` say otherwise.
+{%- if auth == "jwt" %}
+
+The server refuses to start until `JWT_SECRET` is set to at least 32 bytes.
+{%- endif %}
 
 The packaged application is `{% if build_tool == "gradle" %}build/libs{% else %}target{% endif %}/{{ project_name }}.jar`.
 
@@ -31,13 +38,18 @@ The packaged application is `{% if build_tool == "gradle" %}build/libs{% else %}
 | `DATABASE_URL` | yes | none |
 | `HOST` | no | `127.0.0.1` |
 | `PORT` | no | `3000` |
+{%- if auth == "jwt" %}
+| `JWT_SECRET` | yes | none, at least 32 bytes |
+| `JWT_TTL` | no | `15m`, access token lifetime, above zero and at most `24h` |
+| `JWT_REFRESH_TTL` | no | `168h`, longer than `JWT_TTL`, at most `720h` |
+{%- endif %}
 {%- if "docker" in delivery %}
 
 ## Docker
 {%- if "compose" in delivery %}
 
 ```bash
-cp .env.example .env
+cp .env.example .env{% if auth == "jwt" %}   # then set JWT_SECRET in .env{% endif %}
 docker compose up --build
 ```
 
@@ -46,7 +58,7 @@ The API listens on `localhost:3000`; `PORT` in `.env` changes the host port. Pos
 
 ```bash
 docker build -t {{ project_name }} .
-docker run --rm -p 3000:3000 -e DATABASE_URL=postgres://user:password@host:5432/{{ database_name }} {{ project_name }}
+docker run --rm -p 3000:3000 -e DATABASE_URL=postgres://user:password@host:5432/{{ database_name }}{% if auth == "jwt" %} -e JWT_SECRET=...{% endif %} {{ project_name }}
 ```
 
 `DATABASE_URL` must point at a PostgreSQL server the container can reach. Add `compose` to `--delivery` to get a `compose.yaml` with the database included.
@@ -73,6 +85,12 @@ DATABASE_URL=postgres://... ./mvnw -Pintegration test       # tests against Post
 |---|---|
 | `GET /health` | `200`, the process is up |
 | `GET /ready` | `200` if the database answers, otherwise `503` |
+{%- if auth == "jwt" %}
+| `POST /api/v1/auth/register` | `201` with `id` and `email`, `409` if the email is taken |
+| `POST /api/v1/auth/login` | `200` with an access token and a refresh token, `401` otherwise |
+| `POST /api/v1/auth/refresh` | `200` with a new pair, `401` if the refresh token is unknown, used, revoked or expired |
+| `POST /api/v1/auth/logout` | `204`, revokes the refresh token |
+{%- endif %}
 | `POST /api/v1/items` | `201` with the new item |
 {%- if example == "crud" %}
 | `GET /api/v1/items?limit=20&offset=0` | list, `limit` 1 to 100 |
@@ -94,12 +112,52 @@ Errors always look like `{"error":{"code":"not_found","message":"item not found"
 
 This is the minimal example: a connector plus one resource with `POST` and a list. Routes with an `{id}` answer `404`. For `GET`, `PUT`, `DELETE` and paging, generate with `sany create --example crud`.
 {%- endif %}
+{%- if auth == "jwt" %}
+
+## Authentication
+
+Every `/api/v1/items` route needs `Authorization: Bearer <access token>`. `/health`, `/ready` and the auth routes are public.
+
+```bash
+curl -X POST localhost:3000/api/v1/auth/register \
+  -H 'content-type: application/json' \
+  -d '{"email":"ann@example.com","password":"correct horse"}'
+
+curl -X POST localhost:3000/api/v1/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"email":"ann@example.com","password":"correct horse"}'
+
+curl localhost:3000/api/v1/items -H "Authorization: Bearer $ACCESS_TOKEN"
+
+curl -X POST localhost:3000/api/v1/auth/refresh \
+  -H 'content-type: application/json' \
+  -d '{"refresh_token":"'"$REFRESH_TOKEN"'"}'
+```
+
+How it works:
+
+- Passwords are 8 to 72 bytes and stored as bcrypt hashes (cost 12). Emails are lowercased.
+- The access token is a JWT signed with HS256. It carries the user id and an expiry, and nothing else. The server accepts no other algorithm.
+- The refresh token is a random value. Only its SHA-256 hash is stored. Each refresh token works once: refreshing returns a new pair and revokes the old token. Presenting a token that was already used revokes every refresh token of that user, because it means a copy leaked.
+- Login answers the same way for a wrong password and an unknown email.
+- A rejected access token gets one generic `401`. The reason goes to the debug log.
+- The auth tables are read and written with Spring `JdbcClient`, also in a JPA project.
+
+Not included, add them before you go to production:
+
+- Rate limiting or lockout. Login and register can be tried without limit, and each try costs a bcrypt hash. Put a limiter in front of the service.
+- Cleanup of expired rows in `refresh_tokens`. Delete rows where `expires_at` is in the past on a schedule.
+- Roles, and item ownership. Every signed-in user sees every item.
+- Email verification and password reset.
+- Revoking an access token before it expires. Keep `JWT_TTL` short.
+- Rotating `JWT_SECRET`. Changing it signs every user out.
+{%- endif %}
 
 The JVM exits with code 143 after `SIGTERM`, also when the shutdown was graceful.
 
 ## Not included
 
-- Authentication and Spring Security. Generate with `--auth jwt` to get JWT login.
+{% if auth == "jwt" %}- Spring Security. The bearer check is one `HandlerInterceptor`, and only `spring-security-crypto` is used, for bcrypt.{% else %}- Authentication and Spring Security. Generate with `--auth jwt` to get JWT login.{% endif %}
 - Docker and Compose.
 - Actuator, DevTools, Lombok, Testcontainers, WAR packaging, GraalVM native image and Java modules.
 
@@ -108,8 +166,11 @@ The JVM exits with code 143 after `SIGTERM`, also when the shutdown was graceful
 | Package | Holds | May depend on |
 |---|---|---|
 | `controller` | HTTP endpoints and error mapping | `service`, `model`, `entity`, `exception` |
-| `service`, `service.impl` | the interface and the logic | `repository`, `model`, `entity`, `exception` |
-| `repository` | database access | `entity`, `model` |
+| `service`, `service.impl` | the interface and the logic | `repository`, `model`, `entity`, `exception`{{ ", `security`" if auth == "jwt" else "" }} |
+| `repository` | database access | `entity`, `model`{{ ", `exception`" if auth == "jwt" else "" }} |
+{%- if auth == "jwt" %}
+| `security` | password hashing, tokens | `exception` |
+{%- endif %}
 | `entity` | what is stored | the JDK{{ " and JPA" if data_access == "jpa" else "" }} only |
 | `model.request`, `model.response` | request bodies and the error body | `exception` |
 | `exception` | the exceptions the service throws | the JDK only |

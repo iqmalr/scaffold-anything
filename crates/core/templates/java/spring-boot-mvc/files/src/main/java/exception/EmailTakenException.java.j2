@@ -1,0 +1,7 @@
+package {{ package_name }}.exception;
+
+public class EmailTakenException extends RuntimeException {
+  public EmailTakenException() {
+    super("email is already registered");
+  }
+}
