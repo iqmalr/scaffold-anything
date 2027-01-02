@@ -443,6 +443,46 @@
     }
   },
   {
+    "request": "Rust API with products and categories",
+    "config": {
+      "project_name": "demo-api",
+      "example": "catalog"
+    },
+    "expect": {
+      "combination": "rust-axum-postgres-sqlx-clean-catalog"
+    }
+  },
+  {
+    "request": "Go Gin MVC shop API with a product catalog and JWT login",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "architecture": "mvc",
+      "example": "catalog",
+      "auth": "jwt"
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-mvc-catalog-jwt"
+    }
+  },
+  {
+    "request": "Spring Boot with Gradle and JPA, categories and products",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "java",
+        "build_tool": "gradle",
+        "data_access": "jpa"
+      },
+      "example": "catalog"
+    },
+    "expect": {
+      "combination": "java-spring-boot-postgres-jpa-gradle-clean-catalog"
+    }
+  },
+  {
     "request": "Go API built with Gradle",
     "config": {
       "project_name": "demo-api",

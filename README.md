@@ -43,6 +43,7 @@ Useful flags for `create` and `validate`:
 - `--language go`: generate the Go and Gin project. The default is `rust`. Choosing Go selects Gin and pgx.
 - `--language-version 1.94`: for Rust, pin the toolchain in `rust-toolchain.toml`. For Go, set the `go` directive in `go.mod` (for example `1.26`). The default is `latest`, which writes no toolchain file for Rust and uses the minimum, Go 1.25, as the `go` directive.
 - `--example crud`: write the full items resource (create, list with paging, get, replace, delete). The default, `minimal`, writes the connector and a thin example: `POST /api/v1/items` and `GET /api/v1/items`.
+- `--example catalog`: write categories and products instead of items. A product belongs to a category (`category_id`, `price_cents`), both have create, list with paging, get, replace and delete, and `GET /api/v1/products` takes `category_id`. A duplicate category name, or deleting a category that still has products, gives `409`. With `--auth jwt` every catalog route needs a token.
 - `--language java`: generate the Spring Boot project (JDK 21 or newer). Defaults are Maven and JDBC. `--language-version` takes a JDK major such as `21` or `25`.
 - `--build-tool gradle`: Maven (`maven`, default) or Gradle with Kotlin DSL (`gradle`) for Java. Choosing either selects Java.
 - `--data-access jpa`: Spring Data JPA instead of `jdbc` (Spring `JdbcClient`).
@@ -77,7 +78,7 @@ If an answer is invalid, the files stay at the last valid state and are marked s
 
 ## Supported today
 
-Forty-eight combinations, all PostgreSQL, REST, single service. The architecture is `clean` (the default) or `mvc`. Each language comes with the `minimal` and `crud` examples. Both architectures come with JWT auth:
+Seventy-two combinations, all PostgreSQL, REST, single service. The architecture is `clean` (the default) or `mvc`. Each language comes with the `minimal`, `crud` and `catalog` examples. Both architectures come with JWT auth:
 
 | Id | Language | Framework | Data access | Example | Auth |
 |---|---|---|---|---|---|
@@ -97,6 +98,12 @@ Forty-eight combinations, all PostgreSQL, REST, single service. The architecture
 | `go-gin-postgres-pgx-mvc-<minimal\|crud>-jwt` (2) | Go 1.25+ | Gin | pgx | minimal or crud | jwt |
 | `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-mvc-<minimal\|crud>` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | minimal or crud | none |
 | `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-mvc-<minimal\|crud>-jwt` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | minimal or crud | jwt |
+| `rust-axum-postgres-sqlx-<clean\|mvc>-catalog` (2) | Rust 1.94+ | Axum | SQLx | catalog | none |
+| `rust-axum-postgres-sqlx-<clean\|mvc>-catalog-jwt` (2) | Rust 1.94+ | Axum | SQLx | catalog | jwt |
+| `go-gin-postgres-pgx-<clean\|mvc>-catalog` (2) | Go 1.25+ | Gin | pgx | catalog | none |
+| `go-gin-postgres-pgx-<clean\|mvc>-catalog-jwt` (2) | Go 1.25+ | Gin | pgx | catalog | jwt |
+| `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-<clean\|mvc>-catalog` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | catalog | none |
+| `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-<clean\|mvc>-catalog-jwt` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | catalog | jwt |
 
 
 For Java, `scripts/e2e/run.sh` takes a shell script that runs `exec java -jar <jar>` as the server binary.
@@ -134,7 +141,7 @@ done
 
 `SKILL.md` is only an index. The steps live in the other files, and Claude reads each one when it reaches that step. When the request names no language the skill asks up to three questions (language, example, auth). With Docker and the user's permission it also runs the database and HTTP checks, including the JWT flow, and removes the containers it started.
 
-The skill refuses what the registry does not support (another language, MySQL, Kubernetes) and asks instead of substituting. `integrations/claude-code/requests.json` holds forty-eight written requests with the expected combination or refusal. `cargo test` checks them against the registry, so a registry change that breaks one fails the build.
+The skill refuses what the registry does not support (another language, MySQL, Kubernetes) and asks instead of substituting. `integrations/claude-code/requests.json` holds fifty-one written requests with the expected combination or refusal. `cargo test` checks them against the registry, so a registry change that breaks one fails the build.
 
 ## Planned
 
@@ -148,7 +155,7 @@ DATABASE_URL=postgres://... scripts/check-project.sh <generated-dir>
 DATABASE_URL=postgres://... scripts/e2e/run.sh <server-binary> <rust|go|java> [minimal|crud] [none|jwt]
 ```
 
-`crates/core` has no disk, network or clock access, so it also builds for `wasm32-unknown-unknown`. CI runs the workspace job on Ubuntu and Windows, then generates twenty-two projects with `sany create` and runs `scripts/check-project.sh` on each against PostgreSQL 17. They cover Rust, Go and Java, the `minimal` and `crud` examples, `clean` and `mvc`, with and without JWT. Rust and Go also run on the minimum toolchain (Rust 1.94, Go 1.25), and Java on JDK 21 and 25 with Maven and Gradle, JDBC and JPA. It also checks that the same configuration gives identical files. `scripts/e2e/run.sh` is not run in CI. The workflow runs again every Monday.
+`crates/core` has no disk, network or clock access, so it also builds for `wasm32-unknown-unknown`. CI runs the workspace job on Ubuntu and Windows, then generates twenty-six projects with `sany create` and runs `scripts/check-project.sh` on each against PostgreSQL 17. They cover Rust, Go and Java, the `minimal`, `crud` and `catalog` examples, `clean` and `mvc`, with and without JWT. Rust and Go also run on the minimum toolchain (Rust 1.94, Go 1.25), and Java on JDK 21 and 25 with Maven and Gradle, JDBC and JPA. It also checks that the same configuration gives identical files. `scripts/e2e/run.sh` is not run in CI. The workflow runs again every Monday.
 
 ## License
 
