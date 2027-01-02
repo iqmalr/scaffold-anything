@@ -9,7 +9,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use {{ crate_name }}::models::auth::{AuthDependencies, AuthService, RefreshTokenStorage, UserStorage};
+use {{ crate_name }}::models::auth::AuthDependencies;
+use {{ crate_name }}::models::auth::AuthService;
+use {{ crate_name }}::models::auth::RefreshTokenStorage;
+use {{ crate_name }}::models::auth::UserStorage;
 use {{ crate_name }}::models::item::Store;
 use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
 use {{ crate_name }}::models::user_store::UserStore;
