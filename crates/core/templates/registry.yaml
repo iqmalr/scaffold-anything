@@ -890,3 +890,243 @@ combinations:
       example: crud
       auth: jwt
       delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-maven-clean-catalog
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: maven
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-gradle-clean-catalog
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: gradle
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-maven-clean-catalog
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: maven
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-gradle-clean-catalog
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: gradle
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-maven-clean-catalog-jwt
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: maven
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-gradle-clean-catalog-jwt
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: gradle
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-maven-clean-catalog-jwt
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: maven
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-gradle-clean-catalog-jwt
+    template: java/spring-boot
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: gradle
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-maven-mvc-catalog
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: maven
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-gradle-mvc-catalog
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: gradle
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-maven-mvc-catalog
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: maven
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-gradle-mvc-catalog
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: gradle
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-maven-mvc-catalog-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: maven
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-gradle-mvc-catalog-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: gradle
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-maven-mvc-catalog-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: maven
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-gradle-mvc-catalog-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: gradle
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]

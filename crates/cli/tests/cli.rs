@@ -424,6 +424,24 @@ fn the_catalog_example_writes_categories_and_products() {
             ],
             "migrations/0001_create_catalog.sql",
         ),
+        (
+            "java",
+            "clean",
+            [
+                "src/main/java/com/example/myapi/infrastructure/persistence/JdbcCategoryRepository.java",
+                "src/main/java/com/example/myapi/delivery/ProductController.java",
+            ],
+            "src/main/resources/db/migration/V1__create_catalog.sql",
+        ),
+        (
+            "java",
+            "mvc",
+            [
+                "src/main/java/com/example/myapi/controller/CategoryController.java",
+                "src/main/java/com/example/myapi/repository/JdbcProductRepository.java",
+            ],
+            "src/main/resources/db/migration/V1__create_catalog.sql",
+        ),
     ] {
         let dir = scratch(&format!("catalog-{language}-{architecture}"));
         let parent = dir.to_str().unwrap();

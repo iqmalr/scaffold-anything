@@ -125,6 +125,22 @@ fn list_names_both_templates_with_every_field() {
             "java-spring-boot-postgres-jpa-maven-clean-crud-jwt",
             "java-spring-boot-postgres-jpa-gradle-clean-minimal-jwt",
             "java-spring-boot-postgres-jpa-gradle-clean-crud-jwt",
+            "java-spring-boot-postgres-jdbc-maven-clean-catalog",
+            "java-spring-boot-postgres-jdbc-gradle-clean-catalog",
+            "java-spring-boot-postgres-jpa-maven-clean-catalog",
+            "java-spring-boot-postgres-jpa-gradle-clean-catalog",
+            "java-spring-boot-postgres-jdbc-maven-clean-catalog-jwt",
+            "java-spring-boot-postgres-jdbc-gradle-clean-catalog-jwt",
+            "java-spring-boot-postgres-jpa-maven-clean-catalog-jwt",
+            "java-spring-boot-postgres-jpa-gradle-clean-catalog-jwt",
+            "java-spring-boot-postgres-jdbc-maven-mvc-catalog",
+            "java-spring-boot-postgres-jdbc-gradle-mvc-catalog",
+            "java-spring-boot-postgres-jpa-maven-mvc-catalog",
+            "java-spring-boot-postgres-jpa-gradle-mvc-catalog",
+            "java-spring-boot-postgres-jdbc-maven-mvc-catalog-jwt",
+            "java-spring-boot-postgres-jdbc-gradle-mvc-catalog-jwt",
+            "java-spring-boot-postgres-jpa-maven-mvc-catalog-jwt",
+            "java-spring-boot-postgres-jpa-gradle-mvc-catalog-jwt"
         ]
     );
     for field in [
@@ -134,7 +150,7 @@ fn list_names_both_templates_with_every_field() {
         "auth=",
         "delivery=",
     ] {
-        assert_eq!(stdout.matches(field).count(), 56, "{field}");
+        assert_eq!(stdout.matches(field).count(), 72, "{field}");
     }
 }
 
@@ -205,7 +221,7 @@ fn rejected_inputs_exit_2_with_their_message() {
                 "--framework",
                 "axum",
             ],
-            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, rust-axum-postgres-sqlx-clean-minimal-jwt, rust-axum-postgres-sqlx-clean-crud-jwt, rust-axum-postgres-sqlx-mvc-minimal, rust-axum-postgres-sqlx-mvc-crud, rust-axum-postgres-sqlx-mvc-minimal-jwt, rust-axum-postgres-sqlx-mvc-crud-jwt, rust-axum-postgres-sqlx-clean-catalog, rust-axum-postgres-sqlx-clean-catalog-jwt, rust-axum-postgres-sqlx-mvc-catalog, rust-axum-postgres-sqlx-mvc-catalog-jwt, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt, go-gin-postgres-pgx-mvc-minimal, go-gin-postgres-pgx-mvc-crud, go-gin-postgres-pgx-mvc-minimal-jwt, go-gin-postgres-pgx-mvc-crud-jwt, go-gin-postgres-pgx-clean-catalog, go-gin-postgres-pgx-clean-catalog-jwt, go-gin-postgres-pgx-mvc-catalog, go-gin-postgres-pgx-mvc-catalog-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal, java-spring-boot-postgres-jdbc-maven-clean-crud, java-spring-boot-postgres-jdbc-gradle-clean-minimal, java-spring-boot-postgres-jdbc-gradle-clean-crud, java-spring-boot-postgres-jpa-maven-clean-minimal, java-spring-boot-postgres-jpa-maven-clean-crud, java-spring-boot-postgres-jpa-gradle-clean-minimal, java-spring-boot-postgres-jpa-gradle-clean-crud, java-spring-boot-postgres-jdbc-maven-mvc-minimal, java-spring-boot-postgres-jdbc-maven-mvc-crud, java-spring-boot-postgres-jdbc-gradle-mvc-minimal, java-spring-boot-postgres-jdbc-gradle-mvc-crud, java-spring-boot-postgres-jpa-maven-mvc-minimal, java-spring-boot-postgres-jpa-maven-mvc-crud, java-spring-boot-postgres-jpa-gradle-mvc-minimal, java-spring-boot-postgres-jpa-gradle-mvc-crud, java-spring-boot-postgres-jdbc-maven-mvc-minimal-jwt, java-spring-boot-postgres-jdbc-maven-mvc-crud-jwt, java-spring-boot-postgres-jdbc-gradle-mvc-minimal-jwt, java-spring-boot-postgres-jdbc-gradle-mvc-crud-jwt, java-spring-boot-postgres-jpa-maven-mvc-minimal-jwt, java-spring-boot-postgres-jpa-maven-mvc-crud-jwt, java-spring-boot-postgres-jpa-gradle-mvc-minimal-jwt, java-spring-boot-postgres-jpa-gradle-mvc-crud-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt, java-spring-boot-postgres-jdbc-maven-clean-crud-jwt, java-spring-boot-postgres-jdbc-gradle-clean-minimal-jwt, java-spring-boot-postgres-jdbc-gradle-clean-crud-jwt, java-spring-boot-postgres-jpa-maven-clean-minimal-jwt, java-spring-boot-postgres-jpa-maven-clean-crud-jwt, java-spring-boot-postgres-jpa-gradle-clean-minimal-jwt, java-spring-boot-postgres-jpa-gradle-clean-crud-jwt)",
+            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, rust-axum-postgres-sqlx-clean-minimal-jwt, rust-axum-postgres-sqlx-clean-crud-jwt, rust-axum-postgres-sqlx-mvc-minimal, rust-axum-postgres-sqlx-mvc-crud, rust-axum-postgres-sqlx-mvc-minimal-jwt, rust-axum-postgres-sqlx-mvc-crud-jwt, rust-axum-postgres-sqlx-clean-catalog, rust-axum-postgres-sqlx-clean-catalog-jwt, rust-axum-postgres-sqlx-mvc-catalog, rust-axum-postgres-sqlx-mvc-catalog-jwt, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt, go-gin-postgres-pgx-mvc-minimal, go-gin-postgres-pgx-mvc-crud, go-gin-postgres-pgx-mvc-minimal-jwt, go-gin-postgres-pgx-mvc-crud-jwt, go-gin-postgres-pgx-clean-catalog, go-gin-postgres-pgx-clean-catalog-jwt, go-gin-postgres-pgx-mvc-catalog, go-gin-postgres-pgx-mvc-catalog-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal, java-spring-boot-postgres-jdbc-maven-clean-crud, java-spring-boot-postgres-jdbc-gradle-clean-minimal, java-spring-boot-postgres-jdbc-gradle-clean-crud, java-spring-boot-postgres-jpa-maven-clean-minimal, java-spring-boot-postgres-jpa-maven-clean-crud, java-spring-boot-postgres-jpa-gradle-clean-minimal, java-spring-boot-postgres-jpa-gradle-clean-crud, java-spring-boot-postgres-jdbc-maven-mvc-minimal, java-spring-boot-postgres-jdbc-maven-mvc-crud, java-spring-boot-postgres-jdbc-gradle-mvc-minimal, java-spring-boot-postgres-jdbc-gradle-mvc-crud, java-spring-boot-postgres-jpa-maven-mvc-minimal, java-spring-boot-postgres-jpa-maven-mvc-crud, java-spring-boot-postgres-jpa-gradle-mvc-minimal, java-spring-boot-postgres-jpa-gradle-mvc-crud, java-spring-boot-postgres-jdbc-maven-mvc-minimal-jwt, java-spring-boot-postgres-jdbc-maven-mvc-crud-jwt, java-spring-boot-postgres-jdbc-gradle-mvc-minimal-jwt, java-spring-boot-postgres-jdbc-gradle-mvc-crud-jwt, java-spring-boot-postgres-jpa-maven-mvc-minimal-jwt, java-spring-boot-postgres-jpa-maven-mvc-crud-jwt, java-spring-boot-postgres-jpa-gradle-mvc-minimal-jwt, java-spring-boot-postgres-jpa-gradle-mvc-crud-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt, java-spring-boot-postgres-jdbc-maven-clean-crud-jwt, java-spring-boot-postgres-jdbc-gradle-clean-minimal-jwt, java-spring-boot-postgres-jdbc-gradle-clean-crud-jwt, java-spring-boot-postgres-jpa-maven-clean-minimal-jwt, java-spring-boot-postgres-jpa-maven-clean-crud-jwt, java-spring-boot-postgres-jpa-gradle-clean-minimal-jwt, java-spring-boot-postgres-jpa-gradle-clean-crud-jwt, java-spring-boot-postgres-jdbc-maven-clean-catalog, java-spring-boot-postgres-jdbc-gradle-clean-catalog, java-spring-boot-postgres-jpa-maven-clean-catalog, java-spring-boot-postgres-jpa-gradle-clean-catalog, java-spring-boot-postgres-jdbc-maven-clean-catalog-jwt, java-spring-boot-postgres-jdbc-gradle-clean-catalog-jwt, java-spring-boot-postgres-jpa-maven-clean-catalog-jwt, java-spring-boot-postgres-jpa-gradle-clean-catalog-jwt, java-spring-boot-postgres-jdbc-maven-mvc-catalog, java-spring-boot-postgres-jdbc-gradle-mvc-catalog, java-spring-boot-postgres-jpa-maven-mvc-catalog, java-spring-boot-postgres-jpa-gradle-mvc-catalog, java-spring-boot-postgres-jdbc-maven-mvc-catalog-jwt, java-spring-boot-postgres-jdbc-gradle-mvc-catalog-jwt, java-spring-boot-postgres-jpa-maven-mvc-catalog-jwt, java-spring-boot-postgres-jpa-gradle-mvc-catalog-jwt)",
         ),
         (
             &[

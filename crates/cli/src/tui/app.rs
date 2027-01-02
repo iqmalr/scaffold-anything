@@ -1191,13 +1191,15 @@ mod tests {
     }
 
     #[test]
-    fn rust_and_go_offer_the_catalog_example_for_both_architectures_and_the_command_gives_the_same_files()
+    fn every_language_offers_the_catalog_example_for_both_architectures_and_the_command_gives_the_same_files()
      {
         for (language, architecture) in [
             ("rust", "clean"),
             ("rust", "mvc"),
             ("go", "clean"),
             ("go", "mvc"),
+            ("java", "clean"),
+            ("java", "mvc"),
         ] {
             let mut app = App::new(
                 State::new(&RawConfig {
