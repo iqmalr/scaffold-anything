@@ -1,0 +1,89 @@
+package controllers
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/models"
+)
+
+type CategoryController struct {
+	store *models.Store
+}
+
+func NewCategoryController(store *models.Store) *CategoryController {
+	return &CategoryController{store: store}
+}
+
+func (h *CategoryController) Create(c *gin.Context) {
+	input, ok := decodeJSON[models.NewCategory](c)
+	if !ok {
+		return
+	}
+	created, err := h.store.CreateCategory(c.Request.Context(), input)
+	if err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, created)
+}
+
+func (h *CategoryController) List(c *gin.Context) {
+	limit, ok := optionalInt(c, "limit")
+	if !ok {
+		return
+	}
+	offset, ok := optionalInt(c, "offset")
+	if !ok {
+		return
+	}
+	categories, err := h.store.ListCategories(c.Request.Context(), limit, offset)
+	if err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, categories)
+}
+
+func (h *CategoryController) Get(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	category, err := h.store.GetCategory(c.Request.Context(), id)
+	if err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, category)
+}
+
+func (h *CategoryController) Replace(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	input, ok := decodeJSON[models.NewCategory](c)
+	if !ok {
+		return
+	}
+	replaced, err := h.store.ReplaceCategory(c.Request.Context(), id, input)
+	if err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, replaced)
+}
+
+func (h *CategoryController) Remove(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	if err := h.store.DeleteCategory(c.Request.Context(), id); err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

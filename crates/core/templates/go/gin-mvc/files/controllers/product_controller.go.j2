@@ -1,0 +1,93 @@
+package controllers
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/models"
+)
+
+type ProductController struct {
+	store *models.Store
+}
+
+func NewProductController(store *models.Store) *ProductController {
+	return &ProductController{store: store}
+}
+
+func (h *ProductController) Create(c *gin.Context) {
+	input, ok := decodeJSON[models.NewProduct](c)
+	if !ok {
+		return
+	}
+	created, err := h.store.CreateProduct(c.Request.Context(), input)
+	if err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, created)
+}
+
+func (h *ProductController) List(c *gin.Context) {
+	categoryID, ok := optionalInt(c, "category_id")
+	if !ok {
+		return
+	}
+	limit, ok := optionalInt(c, "limit")
+	if !ok {
+		return
+	}
+	offset, ok := optionalInt(c, "offset")
+	if !ok {
+		return
+	}
+	products, err := h.store.ListProducts(c.Request.Context(), categoryID, limit, offset)
+	if err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, products)
+}
+
+func (h *ProductController) Get(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	product, err := h.store.GetProduct(c.Request.Context(), id)
+	if err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, product)
+}
+
+func (h *ProductController) Replace(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	input, ok := decodeJSON[models.NewProduct](c)
+	if !ok {
+		return
+	}
+	replaced, err := h.store.ReplaceProduct(c.Request.Context(), id, input)
+	if err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, replaced)
+}
+
+func (h *ProductController) Remove(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	if err := h.store.DeleteProduct(c.Request.Context(), id); err != nil {
+		respondModelError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

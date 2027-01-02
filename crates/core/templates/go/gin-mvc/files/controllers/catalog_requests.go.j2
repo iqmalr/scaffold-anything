@@ -1,0 +1,43 @@
+package controllers
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/utils"
+)
+
+func decodeJSON[T any](c *gin.Context) (T, bool) {
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	var body T
+	if err := decoder.Decode(&body); err != nil {
+		utils.InvalidRequest(c, "invalid JSON body: "+err.Error())
+		return body, false
+	}
+	return body, true
+}
+
+func pathID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		utils.InvalidRequest(c, "id must be a 64-bit integer")
+		return 0, false
+	}
+	return id, true
+}
+
+func optionalInt(c *gin.Context, name string) (*int64, bool) {
+	raw, present := c.GetQuery(name)
+	if !present {
+		return nil, true
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		utils.InvalidRequest(c, name+" must be an integer")
+		return nil, false
+	}
+	return &value, true
+}

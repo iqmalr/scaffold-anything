@@ -1,0 +1,14 @@
+CREATE TABLE categories (
+    id   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE CHECK (char_length(name) BETWEEN 1 AND 120)
+);
+
+CREATE TABLE products (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    category_id BIGINT NOT NULL REFERENCES categories (id),
+    name        TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 120),
+    description TEXT CHECK (description IS NULL OR char_length(description) <= 1000),
+    price_cents BIGINT NOT NULL CHECK (price_cents >= 0)
+);
+
+CREATE INDEX products_category_id_idx ON products (category_id);

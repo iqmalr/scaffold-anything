@@ -1,0 +1,71 @@
+package models
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const (
+	NameMax        = 120
+	DescriptionMax = 1000
+)
+
+const (
+	DefaultLimit int64 = 20
+	MaxLimit     int64 = 100
+)
+
+const (
+	pgForeignKeyViolation = "23503"
+	pgUniqueViolation     = "23505"
+)
+
+var (
+	ErrCategoryNotFound  = errors.New("category not found")
+	ErrProductNotFound   = errors.New("product not found")
+	ErrCategoryNameTaken = errors.New("a category with this name already exists")
+	ErrCategoryInUse     = errors.New("the category still has products")
+)
+
+type ValidationError struct {
+	Message string
+}
+
+func (e *ValidationError) Error() string {
+	return e.Message
+}
+
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{pool: pool}
+}
+
+func (s *Store) Check(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, "SELECT 1")
+	return err
+}
+
+func pageOf(limit, offset *int64) (int64, int64, error) {
+	l, o := DefaultLimit, int64(0)
+	if limit != nil {
+		l = *limit
+	}
+	if offset != nil {
+		o = *offset
+	}
+	if l < 1 || l > MaxLimit || o < 0 {
+		return 0, 0, &ValidationError{Message: "limit must be 1 to 100 and offset must not be negative"}
+	}
+	return l, o, nil
+}
+
+func isViolation(err error, code string) bool {
+	var failure *pgconn.PgError
+	return errors.As(err, &failure) && failure.Code == code
+}

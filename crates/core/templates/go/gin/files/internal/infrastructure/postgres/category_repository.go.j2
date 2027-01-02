@@ -1,0 +1,92 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"{{ project_name }}/internal/domain"
+)
+
+const (
+	pgForeignKeyViolation = "23503"
+	pgUniqueViolation     = "23505"
+)
+
+func isViolation(err error, code string) bool {
+	var failure *pgconn.PgError
+	return errors.As(err, &failure) && failure.Code == code
+}
+
+type CategoryRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewCategoryRepository(pool *pgxpool.Pool) *CategoryRepository {
+	return &CategoryRepository{pool: pool}
+}
+
+func scanCategory(row pgx.Row) (domain.Category, error) {
+	var category domain.Category
+	err := row.Scan(&category.ID, &category.Name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Category{}, domain.ErrCategoryNotFound
+	}
+	if isViolation(err, pgUniqueViolation) {
+		return domain.Category{}, domain.ErrCategoryNameTaken
+	}
+	return category, err
+}
+
+func (r *CategoryRepository) Create(ctx context.Context, category domain.NewCategory) (domain.Category, error) {
+	return scanCategory(r.pool.QueryRow(ctx,
+		"INSERT INTO categories (name) VALUES ($1) RETURNING id, name", category.Name))
+}
+
+func (r *CategoryRepository) List(ctx context.Context, limit, offset int64) ([]domain.Category, error) {
+	rows, err := r.pool.Query(ctx, "SELECT id, name FROM categories ORDER BY id LIMIT $1 OFFSET $2", limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	categories := []domain.Category{}
+	for rows.Next() {
+		category, err := scanCategory(rows)
+		if err != nil {
+			return nil, err
+		}
+		categories = append(categories, category)
+	}
+	return categories, rows.Err()
+}
+
+func (r *CategoryRepository) Get(ctx context.Context, id int64) (domain.Category, error) {
+	return scanCategory(r.pool.QueryRow(ctx, "SELECT id, name FROM categories WHERE id = $1", id))
+}
+
+func (r *CategoryRepository) Replace(ctx context.Context, id int64, category domain.NewCategory) (domain.Category, error) {
+	return scanCategory(r.pool.QueryRow(ctx,
+		"UPDATE categories SET name = $2 WHERE id = $1 RETURNING id, name", id, category.Name))
+}
+
+func (r *CategoryRepository) Delete(ctx context.Context, id int64) error {
+	tag, err := r.pool.Exec(ctx, "DELETE FROM categories WHERE id = $1", id)
+	if isViolation(err, pgForeignKeyViolation) {
+		return domain.ErrCategoryInUse
+	}
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrCategoryNotFound
+	}
+	return nil
+}
+
+func (r *CategoryRepository) Check(ctx context.Context) error {
+	_, err := r.pool.Exec(ctx, "SELECT 1")
+	return err
+}

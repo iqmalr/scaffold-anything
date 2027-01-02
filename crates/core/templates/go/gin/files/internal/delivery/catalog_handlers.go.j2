@@ -1,0 +1,192 @@
+package delivery
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/internal/domain"
+)
+
+func decodeJSON[T any](c *gin.Context) (T, bool) {
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	var body T
+	if err := decoder.Decode(&body); err != nil {
+		invalidRequest(c, "invalid JSON body: "+err.Error())
+		return body, false
+	}
+	return body, true
+}
+
+func pathID(c *gin.Context) (int64, bool) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		invalidRequest(c, "id must be a 64-bit integer")
+		return 0, false
+	}
+	return id, true
+}
+
+func optionalInt(c *gin.Context, name string) (*int64, bool) {
+	raw, present := c.GetQuery(name)
+	if !present {
+		return nil, true
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		invalidRequest(c, name+" must be an integer")
+		return nil, false
+	}
+	return &value, true
+}
+
+func (h *handlers) createCategory(c *gin.Context) {
+	input, ok := decodeJSON[domain.NewCategory](c)
+	if !ok {
+		return
+	}
+	created, err := h.categories.Create(c.Request.Context(), input)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, created)
+}
+
+func (h *handlers) listCategories(c *gin.Context) {
+	limit, ok := optionalInt(c, "limit")
+	if !ok {
+		return
+	}
+	offset, ok := optionalInt(c, "offset")
+	if !ok {
+		return
+	}
+	categories, err := h.categories.List(c.Request.Context(), limit, offset)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, categories)
+}
+
+func (h *handlers) getCategory(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	category, err := h.categories.Get(c.Request.Context(), id)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, category)
+}
+
+func (h *handlers) replaceCategory(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	input, ok := decodeJSON[domain.NewCategory](c)
+	if !ok {
+		return
+	}
+	replaced, err := h.categories.Replace(c.Request.Context(), id, input)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, replaced)
+}
+
+func (h *handlers) removeCategory(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	if err := h.categories.Delete(c.Request.Context(), id); err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *handlers) createProduct(c *gin.Context) {
+	input, ok := decodeJSON[domain.NewProduct](c)
+	if !ok {
+		return
+	}
+	created, err := h.products.Create(c.Request.Context(), input)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, created)
+}
+
+func (h *handlers) listProducts(c *gin.Context) {
+	categoryID, ok := optionalInt(c, "category_id")
+	if !ok {
+		return
+	}
+	limit, ok := optionalInt(c, "limit")
+	if !ok {
+		return
+	}
+	offset, ok := optionalInt(c, "offset")
+	if !ok {
+		return
+	}
+	products, err := h.products.List(c.Request.Context(), categoryID, limit, offset)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, products)
+}
+
+func (h *handlers) getProduct(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	product, err := h.products.Get(c.Request.Context(), id)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, product)
+}
+
+func (h *handlers) replaceProduct(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	input, ok := decodeJSON[domain.NewProduct](c)
+	if !ok {
+		return
+	}
+	replaced, err := h.products.Replace(c.Request.Context(), id, input)
+	if err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, replaced)
+}
+
+func (h *handlers) removeProduct(c *gin.Context) {
+	id, ok := pathID(c)
+	if !ok {
+		return
+	}
+	if err := h.products.Delete(c.Request.Context(), id); err != nil {
+		respondDomainError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

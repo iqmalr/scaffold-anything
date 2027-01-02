@@ -1,0 +1,60 @@
+package domain
+
+import (
+	"strings"
+	"unicode/utf8"
+)
+
+const (
+	NameMax        = 120
+	DescriptionMax = 1000
+)
+
+type Category struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type NewCategory struct {
+	Name string `json:"name"`
+}
+
+func (n NewCategory) Validated() (NewCategory, error) {
+	name := strings.TrimSpace(n.Name)
+	if length := utf8.RuneCountInString(name); length < 1 || length > NameMax {
+		return NewCategory{}, &ValidationError{Message: "name must be 1 to 120 characters"}
+	}
+	return NewCategory{Name: name}, nil
+}
+
+type Product struct {
+	ID          int64   `json:"id"`
+	CategoryID  int64   `json:"category_id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	PriceCents  int64   `json:"price_cents"`
+}
+
+type NewProduct struct {
+	CategoryID  int64   `json:"category_id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	PriceCents  int64   `json:"price_cents"`
+}
+
+func (n NewProduct) Validated() (NewProduct, error) {
+	name := strings.TrimSpace(n.Name)
+	if length := utf8.RuneCountInString(name); length < 1 || length > NameMax {
+		return NewProduct{}, &ValidationError{Message: "name must be 1 to 120 characters"}
+	}
+	if n.Description != nil && utf8.RuneCountInString(*n.Description) > DescriptionMax {
+		return NewProduct{}, &ValidationError{Message: "description must be at most 1000 characters"}
+	}
+	if n.CategoryID < 1 {
+		return NewProduct{}, &ValidationError{Message: "category_id must be a positive integer"}
+	}
+	if n.PriceCents < 0 {
+		return NewProduct{}, &ValidationError{Message: "price_cents must not be negative"}
+	}
+	return NewProduct{CategoryID: n.CategoryID, Name: name, Description: n.Description, PriceCents: n.PriceCents}, nil
+}

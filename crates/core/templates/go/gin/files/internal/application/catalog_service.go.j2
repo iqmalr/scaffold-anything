@@ -1,0 +1,106 @@
+package application
+
+import (
+	"context"
+
+	"{{ project_name }}/internal/domain"
+)
+
+const (
+	DefaultLimit int64 = 20
+	MaxLimit     int64 = 100
+)
+
+func pageOf(limit, offset *int64) (int64, int64, error) {
+	l, o := DefaultLimit, int64(0)
+	if limit != nil {
+		l = *limit
+	}
+	if offset != nil {
+		o = *offset
+	}
+	if l < 1 || l > MaxLimit || o < 0 {
+		return 0, 0, &domain.ValidationError{Message: "limit must be 1 to 100 and offset must not be negative"}
+	}
+	return l, o, nil
+}
+
+type CategoryService struct {
+	repository domain.CategoryRepository
+}
+
+func NewCategoryService(repository domain.CategoryRepository) *CategoryService {
+	return &CategoryService{repository: repository}
+}
+
+func (s *CategoryService) Create(ctx context.Context, category domain.NewCategory) (domain.Category, error) {
+	valid, err := category.Validated()
+	if err != nil {
+		return domain.Category{}, err
+	}
+	return s.repository.Create(ctx, valid)
+}
+
+func (s *CategoryService) List(ctx context.Context, limit, offset *int64) ([]domain.Category, error) {
+	l, o, err := pageOf(limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository.List(ctx, l, o)
+}
+
+func (s *CategoryService) Get(ctx context.Context, id int64) (domain.Category, error) {
+	return s.repository.Get(ctx, id)
+}
+
+func (s *CategoryService) Replace(ctx context.Context, id int64, category domain.NewCategory) (domain.Category, error) {
+	valid, err := category.Validated()
+	if err != nil {
+		return domain.Category{}, err
+	}
+	return s.repository.Replace(ctx, id, valid)
+}
+
+func (s *CategoryService) Delete(ctx context.Context, id int64) error {
+	return s.repository.Delete(ctx, id)
+}
+
+type ProductService struct {
+	repository domain.ProductRepository
+}
+
+func NewProductService(repository domain.ProductRepository) *ProductService {
+	return &ProductService{repository: repository}
+}
+
+func (s *ProductService) Create(ctx context.Context, product domain.NewProduct) (domain.Product, error) {
+	valid, err := product.Validated()
+	if err != nil {
+		return domain.Product{}, err
+	}
+	return s.repository.Create(ctx, valid)
+}
+
+func (s *ProductService) List(ctx context.Context, categoryID, limit, offset *int64) ([]domain.Product, error) {
+	l, o, err := pageOf(limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository.List(ctx, categoryID, l, o)
+}
+
+func (s *ProductService) Get(ctx context.Context, id int64) (domain.Product, error) {
+	return s.repository.Get(ctx, id)
+}
+
+func (s *ProductService) Replace(ctx context.Context, id int64, product domain.NewProduct) (domain.Product, error) {
+	valid, err := product.Validated()
+	if err != nil {
+		return domain.Product{}, err
+	}
+	return s.repository.Replace(ctx, id, valid)
+}
+
+func (s *ProductService) Delete(ctx context.Context, id int64) error {
+	return s.repository.Delete(ctx, id)
+}

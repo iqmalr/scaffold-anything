@@ -1,0 +1,74 @@
+package delivery
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/domain"
+)
+
+type Dependencies struct {
+	Categories *application.CategoryService
+	Products   *application.ProductService
+	Readiness  domain.Readiness
+{%- if auth == "jwt" %}
+	Auth       *application.AuthService
+	Tokens     domain.TokenVerifier
+{%- endif %}
+}
+
+type handlers struct {
+	categories *application.CategoryService
+	products   *application.ProductService
+	readiness  domain.Readiness
+{%- if auth == "jwt" %}
+	auth       *application.AuthService
+{%- endif %}
+}
+
+func NewRouter(deps Dependencies) *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	h := &handlers{categories: deps.Categories, products: deps.Products, readiness: deps.Readiness}
+{%- if auth == "jwt" %}
+	h.auth = deps.Auth
+{%- endif %}
+
+	router := gin.New()
+	router.HandleMethodNotAllowed = true
+	router.Use(gin.Recovery())
+	router.NoRoute(func(c *gin.Context) {
+		respondError(c, http.StatusNotFound, "not_found", "route not found")
+	})
+	router.NoMethod(func(c *gin.Context) {
+		respondError(c, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+	})
+
+	router.GET("/health", h.health)
+	router.GET("/ready", h.ready)
+{%- if auth == "jwt" %}
+	auth := router.Group("/api/v1/auth")
+	auth.POST("/register", h.register)
+	auth.POST("/login", h.login)
+	auth.POST("/refresh", h.refresh)
+	auth.POST("/logout", h.logout)
+{%- endif %}
+	categories := router.Group("/api/v1/categories")
+	products := router.Group("/api/v1/products")
+{%- if auth == "jwt" %}
+	categories.Use(requireToken(deps.Tokens))
+	products.Use(requireToken(deps.Tokens))
+{%- endif %}
+	categories.GET("", h.listCategories)
+	categories.POST("", h.createCategory)
+	categories.GET("/:id", h.getCategory)
+	categories.PUT("/:id", h.replaceCategory)
+	categories.DELETE("/:id", h.removeCategory)
+	products.GET("", h.listProducts)
+	products.POST("", h.createProduct)
+	products.GET("/:id", h.getProduct)
+	products.PUT("/:id", h.replaceProduct)
+	products.DELETE("/:id", h.removeProduct)
+	return router
+}
