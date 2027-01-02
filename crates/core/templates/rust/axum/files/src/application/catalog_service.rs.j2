@@ -1,0 +1,362 @@
+use std::sync::Arc;
+
+use crate::domain::catalog::{Category, NewCategory, NewProduct, Product};
+use crate::domain::catalog_repository::{CategoryRepository, ProductRepository};
+use crate::domain::error::DomainError;
+
+pub const DEFAULT_LIMIT: i64 = 20;
+pub const MAX_LIMIT: i64 = 100;
+
+fn page(limit: Option<i64>, offset: Option<i64>) -> Result<(i64, i64), DomainError> {
+    let limit = limit.unwrap_or(DEFAULT_LIMIT);
+    let offset = offset.unwrap_or(0);
+    if !(1..=MAX_LIMIT).contains(&limit) || offset < 0 {
+        return Err(DomainError::Validation(format!(
+            "limit must be 1 to {MAX_LIMIT} and offset must not be negative"
+        )));
+    }
+    Ok((limit, offset))
+}
+
+#[derive(Clone)]
+pub struct CategoryService {
+    repository: Arc<dyn CategoryRepository>,
+}
+
+impl CategoryService {
+    pub fn new(repository: Arc<dyn CategoryRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn create(&self, category: NewCategory) -> Result<Category, DomainError> {
+        self.repository.create(category.validated()?).await
+    }
+
+    pub async fn list(
+        &self,
+        limit: Option<i64>,
+        offset: Option<i64>,
+    ) -> Result<Vec<Category>, DomainError> {
+        let (limit, offset) = page(limit, offset)?;
+        self.repository.list(limit, offset).await
+    }
+
+    pub async fn get(&self, id: i64) -> Result<Category, DomainError> {
+        self.repository.get(id).await
+    }
+
+    pub async fn replace(&self, id: i64, category: NewCategory) -> Result<Category, DomainError> {
+        self.repository.replace(id, category.validated()?).await
+    }
+
+    pub async fn delete(&self, id: i64) -> Result<(), DomainError> {
+        self.repository.delete(id).await
+    }
+}
+
+#[derive(Clone)]
+pub struct ProductService {
+    repository: Arc<dyn ProductRepository>,
+}
+
+impl ProductService {
+    pub fn new(repository: Arc<dyn ProductRepository>) -> Self {
+        Self { repository }
+    }
+
+    pub async fn create(&self, product: NewProduct) -> Result<Product, DomainError> {
+        self.repository.create(product.validated()?).await
+    }
+
+    pub async fn list(
+        &self,
+        category_id: Option<i64>,
+        limit: Option<i64>,
+        offset: Option<i64>,
+    ) -> Result<Vec<Product>, DomainError> {
+        let (limit, offset) = page(limit, offset)?;
+        self.repository.list(category_id, limit, offset).await
+    }
+
+    pub async fn get(&self, id: i64) -> Result<Product, DomainError> {
+        self.repository.get(id).await
+    }
+
+    pub async fn replace(&self, id: i64, product: NewProduct) -> Result<Product, DomainError> {
+        self.repository.replace(id, product.validated()?).await
+    }
+
+    pub async fn delete(&self, id: i64) -> Result<(), DomainError> {
+        self.repository.delete(id).await
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod fake {
+    use std::sync::Mutex;
+
+    use async_trait::async_trait;
+
+    use super::*;
+
+    #[derive(Default)]
+    pub struct FakeCategories {
+        rows: Mutex<Vec<Category>>,
+        next_id: Mutex<i64>,
+    }
+
+    #[async_trait]
+    impl CategoryRepository for FakeCategories {
+        async fn create(&self, category: NewCategory) -> Result<Category, DomainError> {
+            let mut rows = self.rows.lock().unwrap();
+            if rows.iter().any(|c| c.name == category.name) {
+                return Err(DomainError::CategoryNameTaken);
+            }
+            let mut next = self.next_id.lock().unwrap();
+            *next += 1;
+            let created = Category {
+                id: *next,
+                name: category.name,
+            };
+            rows.push(created.clone());
+            Ok(created)
+        }
+
+        async fn list(&self, limit: i64, offset: i64) -> Result<Vec<Category>, DomainError> {
+            let rows = self.rows.lock().unwrap();
+            Ok(rows
+                .iter()
+                .skip(offset as usize)
+                .take(limit as usize)
+                .cloned()
+                .collect())
+        }
+
+        async fn get(&self, id: i64) -> Result<Category, DomainError> {
+            let rows = self.rows.lock().unwrap();
+            rows.iter()
+                .find(|c| c.id == id)
+                .cloned()
+                .ok_or(DomainError::CategoryNotFound)
+        }
+
+        async fn replace(&self, id: i64, category: NewCategory) -> Result<Category, DomainError> {
+            let mut rows = self.rows.lock().unwrap();
+            let existing = rows
+                .iter_mut()
+                .find(|c| c.id == id)
+                .ok_or(DomainError::CategoryNotFound)?;
+            existing.name = category.name;
+            Ok(existing.clone())
+        }
+
+        async fn delete(&self, id: i64) -> Result<(), DomainError> {
+            let mut rows = self.rows.lock().unwrap();
+            let before = rows.len();
+            rows.retain(|c| c.id != id);
+            if rows.len() == before {
+                Err(DomainError::CategoryNotFound)
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    #[derive(Default)]
+    pub struct FakeProducts {
+        rows: Mutex<Vec<Product>>,
+        next_id: Mutex<i64>,
+    }
+
+    #[async_trait]
+    impl ProductRepository for FakeProducts {
+        async fn create(&self, product: NewProduct) -> Result<Product, DomainError> {
+            let mut next = self.next_id.lock().unwrap();
+            *next += 1;
+            let created = Product {
+                id: *next,
+                category_id: product.category_id,
+                name: product.name,
+                description: product.description,
+                price_cents: product.price_cents,
+            };
+            self.rows.lock().unwrap().push(created.clone());
+            Ok(created)
+        }
+
+        async fn list(
+            &self,
+            category_id: Option<i64>,
+            limit: i64,
+            offset: i64,
+        ) -> Result<Vec<Product>, DomainError> {
+            let rows = self.rows.lock().unwrap();
+            Ok(rows
+                .iter()
+                .filter(|p| category_id.is_none_or(|id| p.category_id == id))
+                .skip(offset as usize)
+                .take(limit as usize)
+                .cloned()
+                .collect())
+        }
+
+        async fn get(&self, id: i64) -> Result<Product, DomainError> {
+            let rows = self.rows.lock().unwrap();
+            rows.iter()
+                .find(|p| p.id == id)
+                .cloned()
+                .ok_or(DomainError::ProductNotFound)
+        }
+
+        async fn replace(&self, id: i64, product: NewProduct) -> Result<Product, DomainError> {
+            let mut rows = self.rows.lock().unwrap();
+            let existing = rows
+                .iter_mut()
+                .find(|p| p.id == id)
+                .ok_or(DomainError::ProductNotFound)?;
+            existing.category_id = product.category_id;
+            existing.name = product.name;
+            existing.description = product.description;
+            existing.price_cents = product.price_cents;
+            Ok(existing.clone())
+        }
+
+        async fn delete(&self, id: i64) -> Result<(), DomainError> {
+            let mut rows = self.rows.lock().unwrap();
+            let before = rows.len();
+            rows.retain(|p| p.id != id);
+            if rows.len() == before {
+                Err(DomainError::ProductNotFound)
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fake::{FakeCategories, FakeProducts};
+    use super::*;
+
+    fn categories() -> CategoryService {
+        CategoryService::new(Arc::new(FakeCategories::default()))
+    }
+
+    fn products() -> ProductService {
+        ProductService::new(Arc::new(FakeProducts::default()))
+    }
+
+    fn new_product(name: &str, category_id: i64) -> NewProduct {
+        NewProduct {
+            category_id,
+            name: name.into(),
+            description: None,
+            price_cents: 100,
+        }
+    }
+
+    #[tokio::test]
+    async fn creating_a_category_trims_the_name_and_refuses_a_duplicate() {
+        let svc = categories();
+        let created = svc
+            .create(NewCategory {
+                name: " tools ".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(created.name, "tools");
+        let again = svc
+            .create(NewCategory {
+                name: "tools".into(),
+            })
+            .await;
+        assert!(matches!(again, Err(DomainError::CategoryNameTaken)));
+    }
+
+    #[tokio::test]
+    async fn a_blank_category_name_is_refused_before_the_repository() {
+        let result = categories().create(NewCategory { name: "  ".into() }).await;
+        assert!(matches!(result, Err(DomainError::Validation(_))));
+    }
+
+    #[tokio::test]
+    async fn a_category_can_be_read_replaced_and_deleted() {
+        let svc = categories();
+        let created = svc.create(NewCategory { name: "a".into() }).await.unwrap();
+        assert_eq!(svc.get(created.id).await.unwrap().name, "a");
+        let replaced = svc
+            .replace(created.id, NewCategory { name: "b".into() })
+            .await
+            .unwrap();
+        assert_eq!(replaced.name, "b");
+        svc.delete(created.id).await.unwrap();
+        assert!(matches!(
+            svc.get(created.id).await,
+            Err(DomainError::CategoryNotFound)
+        ));
+    }
+
+    #[tokio::test]
+    async fn an_invalid_product_is_refused_before_the_repository() {
+        let svc = products();
+        for input in [
+            new_product(" ", 1),
+            new_product("pen", 0),
+            NewProduct {
+                price_cents: -1,
+                ..new_product("pen", 1)
+            },
+        ] {
+            assert!(matches!(
+                svc.create(input).await,
+                Err(DomainError::Validation(_))
+            ));
+        }
+        assert!(svc.list(None, None, None).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn products_are_filtered_by_category_and_paged() {
+        let svc = products();
+        for (name, category) in [("a", 1), ("b", 2), ("c", 1)] {
+            svc.create(new_product(name, category)).await.unwrap();
+        }
+        assert_eq!(svc.list(Some(1), None, None).await.unwrap().len(), 2);
+        let page = svc.list(None, Some(1), Some(1)).await.unwrap();
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0].name, "b");
+    }
+
+    #[tokio::test]
+    async fn an_out_of_range_page_is_refused() {
+        assert!(matches!(
+            categories().list(Some(0), None).await,
+            Err(DomainError::Validation(_))
+        ));
+        assert!(matches!(
+            categories().list(Some(MAX_LIMIT + 1), None).await,
+            Err(DomainError::Validation(_))
+        ));
+        assert!(matches!(
+            products().list(None, None, Some(-1)).await,
+            Err(DomainError::Validation(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_product_can_be_replaced_and_deleted() {
+        let svc = products();
+        let created = svc.create(new_product("pen", 1)).await.unwrap();
+        let replaced = svc
+            .replace(created.id, new_product("ink", 1))
+            .await
+            .unwrap();
+        assert_eq!(replaced.name, "ink");
+        svc.delete(created.id).await.unwrap();
+        assert!(matches!(
+            svc.delete(created.id).await,
+            Err(DomainError::ProductNotFound)
+        ));
+    }
+}

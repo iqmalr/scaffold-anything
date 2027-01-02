@@ -1,5 +1,5 @@
 id: rust/axum
-version: 0.4.0
+version: 0.5.0
 schema_version: "1"
 language_min_version: "1.94"   # lowest toolchain CI proves; also written to Cargo.toml as rust-version
 files:
@@ -15,7 +15,10 @@ files:
   - path: Cargo.lock
   - path: Cargo.toml
   - path: README.md
+  - path: migrations/0001_create_catalog.sql
+    when: example == "catalog"
   - path: migrations/0001_create_items.sql
+    when: example != "catalog"
   - path: migrations/0002_create_users.sql
     when: auth == "jwt"
   - path: migrations/0003_create_refresh_tokens.sql
@@ -24,30 +27,51 @@ files:
     when: language_version != "latest"
   - path: src/application/auth_service.rs
     when: auth == "jwt"
+  - path: src/application/catalog_service.rs
+    when: example == "catalog"
   - path: src/application/item_service.rs
+    when: example != "catalog"
   - path: src/application/mod.rs
   - path: src/config.rs
   - path: src/delivery/auth_handlers.rs
     when: auth == "jwt"
   - path: src/delivery/auth_middleware.rs
     when: auth == "jwt"
+  - path: src/delivery/catalog_handlers.rs
+    when: example == "catalog"
   - path: src/delivery/error.rs
   - path: src/delivery/health.rs
   - path: src/delivery/item_handlers.rs
+    when: example != "catalog"
   - path: src/delivery/mod.rs
   - path: src/delivery/router.rs
+    when: example != "catalog"
+  - path: src/delivery/router.rs
+    source: src/delivery/catalog_router.rs
+    when: example == "catalog"
   - path: src/domain/auth.rs
     when: auth == "jwt"
+  - path: src/domain/catalog.rs
+    when: example == "catalog"
+  - path: src/domain/catalog_repository.rs
+    when: example == "catalog"
   - path: src/domain/error.rs
   - path: src/domain/item.rs
+    when: example != "catalog"
   - path: src/domain/mod.rs
   - path: src/domain/repository.rs
+    when: example != "catalog"
   - path: src/infrastructure/bcrypt_hasher.rs
     when: auth == "jwt"
   - path: src/infrastructure/jwt_tokens.rs
     when: auth == "jwt"
   - path: src/infrastructure/mod.rs
+  - path: src/infrastructure/postgres_category_repository.rs
+    when: example == "catalog"
   - path: src/infrastructure/postgres_item_repository.rs
+    when: example != "catalog"
+  - path: src/infrastructure/postgres_product_repository.rs
+    when: example == "catalog"
   - path: src/infrastructure/postgres_refresh_token_repository.rs
     when: auth == "jwt"
   - path: src/infrastructure/postgres_user_repository.rs
@@ -59,4 +83,7 @@ files:
   - path: tests/architecture.rs
   - path: tests/auth_api.rs
     when: auth == "jwt"
+  - path: tests/catalog_api.rs
+    when: example == "catalog"
   - path: tests/items_api.rs
+    when: example != "catalog"

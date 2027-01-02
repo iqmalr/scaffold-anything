@@ -1,0 +1,135 @@
+use serde::{Deserialize, Serialize};
+
+use super::error::DomainError;
+
+pub const NAME_MAX: usize = 120;
+pub const DESCRIPTION_MAX: usize = 1000;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewCategory {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Product {
+    pub id: i64,
+    pub category_id: i64,
+    pub name: String,
+    pub description: Option<String>,
+    pub price_cents: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewProduct {
+    #[serde(default)]
+    pub category_id: i64,
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub price_cents: i64,
+}
+
+fn validated_name(name: &str) -> Result<String, DomainError> {
+    let name = name.trim().to_string();
+    if name.is_empty() || name.chars().count() > NAME_MAX {
+        return Err(DomainError::Validation(format!(
+            "name must be 1 to {NAME_MAX} characters"
+        )));
+    }
+    Ok(name)
+}
+
+impl NewCategory {
+    pub fn validated(self) -> Result<Self, DomainError> {
+        Ok(Self {
+            name: validated_name(&self.name)?,
+        })
+    }
+}
+
+impl NewProduct {
+    pub fn validated(self) -> Result<Self, DomainError> {
+        let name = validated_name(&self.name)?;
+        if let Some(d) = &self.description
+            && d.chars().count() > DESCRIPTION_MAX
+        {
+            return Err(DomainError::Validation(format!(
+                "description must be at most {DESCRIPTION_MAX} characters"
+            )));
+        }
+        if self.category_id < 1 {
+            return Err(DomainError::Validation(
+                "category_id must be a positive integer".into(),
+            ));
+        }
+        if self.price_cents < 0 {
+            return Err(DomainError::Validation(
+                "price_cents must not be negative".into(),
+            ));
+        }
+        Ok(Self { name, ..self })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn product(name: &str, category_id: i64, price_cents: i64) -> NewProduct {
+        NewProduct {
+            category_id,
+            name: name.into(),
+            description: None,
+            price_cents,
+        }
+    }
+
+    #[test]
+    fn trims_the_category_name() {
+        let category = NewCategory {
+            name: "  tools ".into(),
+        };
+        assert_eq!(category.validated().unwrap().name, "tools");
+    }
+
+    #[test]
+    fn rejects_a_blank_or_long_category_name() {
+        for name in [" ".to_string(), "a".repeat(NAME_MAX + 1)] {
+            assert!(NewCategory { name }.validated().is_err());
+        }
+        assert!(
+            NewCategory {
+                name: "a".repeat(NAME_MAX)
+            }
+            .validated()
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn rejects_an_invalid_product() {
+        assert!(product(" ", 1, 1).validated().is_err());
+        assert!(product("pen", 0, 1).validated().is_err());
+        assert!(product("pen", 1, -1).validated().is_err());
+        let long = NewProduct {
+            description: Some("d".repeat(DESCRIPTION_MAX + 1)),
+            ..product("pen", 1, 1)
+        };
+        assert!(long.validated().is_err());
+    }
+
+    #[test]
+    fn accepts_a_free_product_and_trims_its_name() {
+        let valid = product(" pen ", 1, 0).validated().unwrap();
+        assert_eq!(valid.name, "pen");
+    }
+}

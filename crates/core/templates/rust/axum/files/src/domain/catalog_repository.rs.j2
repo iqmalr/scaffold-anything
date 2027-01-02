@@ -1,0 +1,32 @@
+use async_trait::async_trait;
+
+use super::catalog::{Category, NewCategory, NewProduct, Product};
+use super::error::DomainError;
+
+#[async_trait]
+pub trait CategoryRepository: Send + Sync {
+    async fn create(&self, category: NewCategory) -> Result<Category, DomainError>;
+    async fn list(&self, limit: i64, offset: i64) -> Result<Vec<Category>, DomainError>;
+    async fn get(&self, id: i64) -> Result<Category, DomainError>;
+    async fn replace(&self, id: i64, category: NewCategory) -> Result<Category, DomainError>;
+    async fn delete(&self, id: i64) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait ProductRepository: Send + Sync {
+    async fn create(&self, product: NewProduct) -> Result<Product, DomainError>;
+    async fn list(
+        &self,
+        category_id: Option<i64>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Product>, DomainError>;
+    async fn get(&self, id: i64) -> Result<Product, DomainError>;
+    async fn replace(&self, id: i64, product: NewProduct) -> Result<Product, DomainError>;
+    async fn delete(&self, id: i64) -> Result<(), DomainError>;
+}
+
+#[async_trait]
+pub trait Readiness: Send + Sync {
+    async fn check(&self) -> Result<(), DomainError>;
+}

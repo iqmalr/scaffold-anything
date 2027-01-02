@@ -1,4 +1,7 @@
 {% if auth == "jwt" %}pub mod auth;
+{% endif %}{% if example == "catalog" %}pub mod catalog;
+pub mod catalog_repository;
 {% endif %}pub mod error;
-pub mod item;
+{% if example != "catalog" %}pub mod item;
 pub mod repository;
+{% endif %}

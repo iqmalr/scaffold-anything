@@ -1,6 +1,7 @@
 {% if auth == "jwt" %}pub mod auth_handlers;
 pub mod auth_middleware;
+{% endif %}{% if example == "catalog" %}pub mod catalog_handlers;
 {% endif %}pub mod error;
 pub mod health;
-pub mod item_handlers;
-pub mod router;
+{% if example != "catalog" %}pub mod item_handlers;
+{% endif %}pub mod router;

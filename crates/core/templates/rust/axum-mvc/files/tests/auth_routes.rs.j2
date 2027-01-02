@@ -1,3 +1,4 @@
+{%- set resource = "categories" if example == "catalog" else "items" -%}
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use {{ crate_name }}::models::auth::{AuthDependencies, AuthService};
-use {{ crate_name }}::models::item::Store;
+use {{ crate_name }}::models::{{ "catalog" if example == "catalog" else "item" }}::Store;
 use {{ crate_name }}::models::memory_auth::{MemoryRefreshStore, MemoryUserStore};
 use {{ crate_name }}::routes::router;
 use {{ crate_name }}::utils::bcrypt::BcryptHasher;
@@ -88,8 +89,19 @@ async fn item_routes_need_a_valid_bearer_token() {
         Some(format!("Bearer {valid}x")),
     ];
     for authorization in rejected {
+{%- if example == "catalog" %}
+        let (status, body) = call_with(
+            &app,
+            "GET",
+            "/api/v1/categories",
+            None,
+            authorization.as_deref(),
+        )
+        .await;
+{%- else %}
         let (status, body) =
             call_with(&app, "GET", "/api/v1/items", None, authorization.as_deref()).await;
+{%- endif %}
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{authorization:?}");
         assert_eq!(body["error"]["code"], "unauthorized");
     }
@@ -97,7 +109,7 @@ async fn item_routes_need_a_valid_bearer_token() {
         let (status, body) = call_with(
             &app,
             "POST",
-            "/api/v1/items",
+            "/api/v1/{{ resource }}",
             Some(json!({"name": " "})),
             Some(&format!("{scheme} {valid}")),
         )
@@ -119,7 +131,7 @@ async fn a_token_signed_with_another_secret_or_expired_is_refused() {
         let (status, _) = call_with(
             &app,
             "GET",
-            "/api/v1/items",
+            "/api/v1/{{ resource }}",
             None,
             Some(&format!("Bearer {token}")),
         )
@@ -134,7 +146,7 @@ async fn an_unauthorized_response_carries_the_bearer_challenge() {
         .await
         .oneshot(
             Request::builder()
-                .uri("/api/v1/items")
+                .uri("/api/v1/{{ resource }}")
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -150,7 +162,15 @@ async fn public_routes_and_unknown_routes_skip_the_token_check() {
     for (method, uri, expected) in [
         ("GET", "/health", StatusCode::OK),
         ("GET", "/nope", StatusCode::NOT_FOUND),
+{%- if example == "catalog" %}
+        (
+            "PATCH",
+            "/api/v1/categories",
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
+{%- else %}
         ("PATCH", "/api/v1/items", StatusCode::METHOD_NOT_ALLOWED),
+{%- endif %}
     ] {
         let (status, _) = call_with(&app, method, uri, None, None).await;
         assert_eq!(status, expected, "{method} {uri}");

@@ -1,2 +1,4 @@
 {% if auth == "jwt" %}pub mod auth_service;
-{% endif %}pub mod item_service;
+{% endif %}{% if example == "catalog" %}pub mod catalog_service;
+{% else %}pub mod item_service;
+{% endif %}

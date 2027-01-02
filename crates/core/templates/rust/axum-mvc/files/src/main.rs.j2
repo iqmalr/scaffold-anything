@@ -7,7 +7,7 @@ use {{ crate_name }}::config::Config;
 {%- if auth == "jwt" %}
 use {{ crate_name }}::models::auth::{AuthDependencies, AuthService};
 {%- endif %}
-use {{ crate_name }}::models::item::Store;
+use {{ crate_name }}::models::{{ "catalog" if example == "catalog" else "item" }}::Store;
 {%- if auth == "jwt" %}
 use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
 use {{ crate_name }}::models::user_store::UserStore;

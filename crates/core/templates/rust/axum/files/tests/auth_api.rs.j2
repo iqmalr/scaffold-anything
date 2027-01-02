@@ -11,14 +11,23 @@ use tower::ServiceExt;
 
 use {{ crate_name }}::application::auth_service::AuthDependencies;
 use {{ crate_name }}::application::auth_service::AuthService;
+{%- if example == "catalog" %}
+use {{ crate_name }}::application::catalog_service::{CategoryService, ProductService};
+{%- else %}
 use {{ crate_name }}::application::item_service::ItemService;
+{%- endif %}
 use {{ crate_name }}::delivery::router::{AppState, router};
 use {{ crate_name }}::domain::auth::RefreshTokenGenerator;
 use {{ crate_name }}::domain::auth::RefreshTokenStore;
 use {{ crate_name }}::domain::auth::UserRepository;
 use {{ crate_name }}::infrastructure::bcrypt_hasher::BcryptHasher;
 use {{ crate_name }}::infrastructure::jwt_tokens::JwtTokens;
+{%- if example == "catalog" %}
+use {{ crate_name }}::infrastructure::postgres_category_repository::PostgresCategoryRepository;
+use {{ crate_name }}::infrastructure::postgres_product_repository::PostgresProductRepository;
+{%- else %}
 use {{ crate_name }}::infrastructure::postgres_item_repository::PostgresItemRepository;
+{%- endif %}
 use {{ crate_name }}::infrastructure::postgres_refresh_token_repository::PostgresRefreshTokenRepository;
 use {{ crate_name }}::infrastructure::postgres_user_repository::PostgresUserRepository;
 use {{ crate_name }}::infrastructure::refresh_tokens::RandomRefreshTokens;
@@ -26,7 +35,12 @@ use {{ crate_name }}::infrastructure::refresh_tokens::RandomRefreshTokens;
 const SECRET: &[u8] = b"test-secret-0123456789-abcdefghijklmnop";
 
 async fn app(pool: PgPool) -> Router {
+{%- if example == "catalog" %}
+    let categories = Arc::new(PostgresCategoryRepository::new(pool.clone()));
+    let products = Arc::new(PostgresProductRepository::new(pool.clone()));
+{%- else %}
     let items = Arc::new(PostgresItemRepository::new(pool.clone()));
+{%- endif %}
     let tokens = Arc::new(JwtTokens::new(SECRET, Duration::from_secs(900)));
     let auth = AuthService::new(AuthDependencies {
         users: Arc::new(PostgresUserRepository::new(pool.clone())),
@@ -39,8 +53,14 @@ async fn app(pool: PgPool) -> Router {
     .await
     .unwrap();
     router(AppState {
+{%- if example == "catalog" %}
+        categories: CategoryService::new(categories.clone()),
+        products: ProductService::new(products),
+        readiness: categories,
+{%- else %}
         items: ItemService::new(items.clone()),
         readiness: items,
+{%- endif %}
         auth,
         tokens,
     })
@@ -141,16 +161,16 @@ async fn register_login_and_the_protected_routes_against_postgres(pool: PgPool) 
         assert_eq!(body["error"]["code"], "invalid_credentials");
     }
 
-    let (status, _) = call(&app, "GET", "/api/v1/items", None, None).await;
+    let (status, _) = call(&app, "GET", "/api/v1/{{ "categories" if example == "catalog" else "items" }}", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     let session = login(&app, "ann@example.com", "password1").await;
     let bearer = format!("Bearer {}", session["access_token"].as_str().unwrap());
-    let (status, body) = call(&app, "GET", "/api/v1/items", None, Some(&bearer)).await;
+    let (status, body) = call(&app, "GET", "/api/v1/{{ "categories" if example == "catalog" else "items" }}", None, Some(&bearer)).await;
     assert_eq!((status, body), (StatusCode::OK, json!([])));
 
     let tampered = format!("{bearer}x");
-    let (status, _) = call(&app, "GET", "/api/v1/items", None, Some(&tampered)).await;
+    let (status, _) = call(&app, "GET", "/api/v1/{{ "categories" if example == "catalog" else "items" }}", None, Some(&tampered)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 

@@ -1,0 +1,126 @@
+use async_trait::async_trait;
+use sqlx::PgPool;
+
+use crate::domain::catalog::{Category, NewCategory};
+use crate::domain::catalog_repository::{CategoryRepository, Readiness};
+use crate::domain::error::DomainError;
+
+pub struct PostgresCategoryRepository {
+    pool: PgPool,
+}
+
+impl PostgresCategoryRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct CategoryRow {
+    id: i64,
+    name: String,
+}
+
+impl From<CategoryRow> for Category {
+    fn from(row: CategoryRow) -> Self {
+        Category {
+            id: row.id,
+            name: row.name,
+        }
+    }
+}
+
+fn internal(e: sqlx::Error) -> DomainError {
+    DomainError::Internal(e.to_string())
+}
+
+fn write_error(e: sqlx::Error) -> DomainError {
+    if e.as_database_error()
+        .is_some_and(|d| d.is_unique_violation())
+    {
+        DomainError::CategoryNameTaken
+    } else {
+        internal(e)
+    }
+}
+
+#[async_trait]
+impl CategoryRepository for PostgresCategoryRepository {
+    async fn create(&self, category: NewCategory) -> Result<Category, DomainError> {
+        sqlx::query_as::<_, CategoryRow>(
+            "INSERT INTO categories (name) VALUES ($1) RETURNING id, name",
+        )
+        .bind(category.name)
+        .fetch_one(&self.pool)
+        .await
+        .map(Into::into)
+        .map_err(write_error)
+    }
+
+    async fn list(&self, limit: i64, offset: i64) -> Result<Vec<Category>, DomainError> {
+        sqlx::query_as::<_, CategoryRow>(
+            "SELECT id, name FROM categories ORDER BY id LIMIT $1 OFFSET $2",
+        )
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+        .map_err(internal)
+    }
+
+    async fn get(&self, id: i64) -> Result<Category, DomainError> {
+        sqlx::query_as::<_, CategoryRow>("SELECT id, name FROM categories WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(internal)?
+            .map(Into::into)
+            .ok_or(DomainError::CategoryNotFound)
+    }
+
+    async fn replace(&self, id: i64, category: NewCategory) -> Result<Category, DomainError> {
+        sqlx::query_as::<_, CategoryRow>(
+            "UPDATE categories SET name = $2 WHERE id = $1 RETURNING id, name",
+        )
+        .bind(id)
+        .bind(category.name)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(write_error)?
+        .map(Into::into)
+        .ok_or(DomainError::CategoryNotFound)
+    }
+
+    async fn delete(&self, id: i64) -> Result<(), DomainError> {
+        let result = sqlx::query("DELETE FROM categories WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| {
+                if e.as_database_error()
+                    .is_some_and(|d| d.is_foreign_key_violation())
+                {
+                    DomainError::CategoryInUse
+                } else {
+                    internal(e)
+                }
+            })?;
+        if result.rows_affected() == 0 {
+            Err(DomainError::CategoryNotFound)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[async_trait]
+impl Readiness for PostgresCategoryRepository {
+    async fn check(&self) -> Result<(), DomainError> {
+        sqlx::query("SELECT 1")
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(internal)
+    }
+}

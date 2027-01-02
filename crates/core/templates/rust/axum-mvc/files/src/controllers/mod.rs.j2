@@ -1,4 +1,7 @@
 {% if auth == "jwt" %}pub mod auth_controller;
+{% endif %}{% if example == "catalog" %}pub mod category_controller;
 {% endif %}pub mod error;
 pub mod health_controller;
-pub mod item_controller;
+{% if example == "catalog" %}pub mod product_controller;
+{% else %}pub mod item_controller;
+{% endif %}
