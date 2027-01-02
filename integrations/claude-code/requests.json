@@ -424,10 +424,22 @@
       "auth": "jwt"
     },
     "expect": {
-      "refuse": {
-        "field": "",
-        "code": "unsupported_combination"
-      }
+      "combination": "rust-axum-postgres-sqlx-mvc-minimal-jwt"
+    }
+  },
+  {
+    "request": "Go Gin backend, MVC layout, with CRUD and JWT login",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go"
+      },
+      "architecture": "mvc",
+      "example": "crud",
+      "auth": "jwt"
+    },
+    "expect": {
+      "combination": "go-gin-postgres-pgx-mvc-crud-jwt"
     }
   },
   {

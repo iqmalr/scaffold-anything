@@ -139,6 +139,36 @@ combinations:
       example: crud
       auth: none
       delivery: [docker, compose]
+  - id: rust-axum-postgres-sqlx-mvc-minimal-jwt
+    template: rust/axum-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      stack.build_tool: cargo
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: rust-axum-postgres-sqlx-mvc-crud-jwt
+    template: rust/axum-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      stack.build_tool: cargo
+      example: crud
+      auth: jwt
+      delivery: [docker, compose]
   - id: go-gin-postgres-pgx-clean-minimal
     template: go/gin
     values:
@@ -228,6 +258,36 @@ combinations:
       stack.build_tool: go
       example: crud
       auth: none
+      delivery: [docker, compose]
+  - id: go-gin-postgres-pgx-mvc-minimal-jwt
+    template: go/gin-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-gin-postgres-pgx-mvc-crud-jwt
+    template: go/gin-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: crud
+      auth: jwt
       delivery: [docker, compose]
   - id: java-spring-boot-postgres-jdbc-maven-clean-minimal
     template: java/spring-boot
@@ -468,6 +528,126 @@ combinations:
       stack.build_tool: gradle
       example: crud
       auth: none
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-maven-mvc-minimal-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: maven
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-maven-mvc-crud-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: maven
+      example: crud
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-gradle-mvc-minimal-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: gradle
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jdbc-gradle-mvc-crud-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jdbc
+      stack.build_tool: gradle
+      example: crud
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-maven-mvc-minimal-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: maven
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-maven-mvc-crud-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: maven
+      example: crud
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-gradle-mvc-minimal-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: gradle
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: java-spring-boot-postgres-jpa-gradle-mvc-crud-jwt
+    template: java/spring-boot-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: java
+      stack.framework: spring-boot
+      stack.database: postgres
+      stack.data_access: jpa
+      stack.build_tool: gradle
+      example: crud
+      auth: jwt
       delivery: [docker, compose]
   - id: java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt
     template: java/spring-boot
