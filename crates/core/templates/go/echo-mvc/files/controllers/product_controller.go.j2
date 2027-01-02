@@ -1,0 +1,88 @@
+package controllers
+
+import (
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/models"
+)
+
+type ProductController struct {
+	store *models.Store
+}
+
+func NewProductController(store *models.Store) *ProductController {
+	return &ProductController{store: store}
+}
+
+func (h *ProductController) Create(c *echo.Context) error {
+	input, err := decodeJSON[models.NewProduct](c)
+	if err != nil {
+		return err
+	}
+	created, err := h.store.CreateProduct(c.Request().Context(), input)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusCreated, created)
+}
+
+func (h *ProductController) List(c *echo.Context) error {
+	categoryID, err := optionalInt(c, "category_id")
+	if err != nil {
+		return err
+	}
+	limit, err := optionalInt(c, "limit")
+	if err != nil {
+		return err
+	}
+	offset, err := optionalInt(c, "offset")
+	if err != nil {
+		return err
+	}
+	products, err := h.store.ListProducts(c.Request().Context(), categoryID, limit, offset)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, products)
+}
+
+func (h *ProductController) Get(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	product, err := h.store.GetProduct(c.Request().Context(), id)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, product)
+}
+
+func (h *ProductController) Replace(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	input, err := decodeJSON[models.NewProduct](c)
+	if err != nil {
+		return err
+	}
+	replaced, err := h.store.ReplaceProduct(c.Request().Context(), id, input)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, replaced)
+}
+
+func (h *ProductController) Remove(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.store.DeleteProduct(c.Request().Context(), id); err != nil {
+		return modelError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}

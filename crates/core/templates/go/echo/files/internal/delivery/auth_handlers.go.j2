@@ -1,0 +1,113 @@
+package delivery
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/domain"
+)
+
+const maxAuthBodyBytes = 1 << 16
+
+type tokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int64  `json:"expires_in"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+type refreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+func decodeBody(c *echo.Context, destination any) error {
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, maxAuthBodyBytes)
+	decoder := json.NewDecoder(c.Request().Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return newError(http.StatusRequestEntityTooLarge, "invalid_request", "request body is too large")
+		}
+		return invalidRequest("invalid JSON body: " + err.Error())
+	}
+	return nil
+}
+
+func unauthorized() error {
+	return newError(http.StatusUnauthorized, "unauthorized", "missing, invalid or expired token")
+}
+
+func authError(err error) error {
+	switch {
+	case errors.Is(err, domain.ErrEmailTaken):
+		return newError(http.StatusConflict, "email_taken", "email is already registered")
+	case errors.Is(err, domain.ErrInvalidCredentials):
+		return newError(http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
+	case errors.Is(err, domain.ErrUnauthorized):
+		return unauthorized()
+	default:
+		return domainError(err)
+	}
+}
+
+func respondSession(c *echo.Context, session application.Session) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, tokenResponse{
+		AccessToken:  session.AccessToken,
+		TokenType:    "Bearer",
+		ExpiresIn:    int64(session.ExpiresIn.Seconds()),
+		RefreshToken: session.RefreshToken,
+	})
+}
+
+func (h *handlers) register(c *echo.Context) error {
+	var credentials domain.Credentials
+	if err := decodeBody(c, &credentials); err != nil {
+		return err
+	}
+	user, err := h.auth.Register(c.Request().Context(), credentials)
+	if err != nil {
+		return authError(err)
+	}
+	return c.JSON(http.StatusCreated, user)
+}
+
+func (h *handlers) login(c *echo.Context) error {
+	var credentials domain.Credentials
+	if err := decodeBody(c, &credentials); err != nil {
+		return err
+	}
+	session, err := h.auth.Login(c.Request().Context(), credentials)
+	if err != nil {
+		return authError(err)
+	}
+	return respondSession(c, session)
+}
+
+func (h *handlers) refresh(c *echo.Context) error {
+	var request refreshRequest
+	if err := decodeBody(c, &request); err != nil {
+		return err
+	}
+	session, err := h.auth.Refresh(c.Request().Context(), request.RefreshToken)
+	if err != nil {
+		return authError(err)
+	}
+	return respondSession(c, session)
+}
+
+func (h *handlers) logout(c *echo.Context) error {
+	var request refreshRequest
+	if err := decodeBody(c, &request); err != nil {
+		return err
+	}
+	if err := h.auth.Logout(c.Request().Context(), request.RefreshToken); err != nil {
+		return authError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}

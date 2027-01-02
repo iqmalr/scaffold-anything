@@ -1,0 +1,23 @@
+package domain
+
+import "context"
+
+type CategoryRepository interface {
+	Create(ctx context.Context, category NewCategory) (Category, error)
+	List(ctx context.Context, limit, offset int64) ([]Category, error)
+	Get(ctx context.Context, id int64) (Category, error)
+	Replace(ctx context.Context, id int64, category NewCategory) (Category, error)
+	Delete(ctx context.Context, id int64) error
+}
+
+type ProductRepository interface {
+	Create(ctx context.Context, product NewProduct) (Product, error)
+	List(ctx context.Context, categoryID *int64, limit, offset int64) ([]Product, error)
+	Get(ctx context.Context, id int64) (Product, error)
+	Replace(ctx context.Context, id int64, product NewProduct) (Product, error)
+	Delete(ctx context.Context, id int64) error
+}
+
+type Readiness interface {
+	Check(ctx context.Context) error
+}

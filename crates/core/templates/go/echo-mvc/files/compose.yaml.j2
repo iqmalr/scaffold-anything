@@ -1,0 +1,28 @@
+services:
+  app:
+    build: .
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/{{ database_name }}
+{%- if auth == "jwt" %}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+{%- endif %}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: {{ database_name }}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d {{ database_name }}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  db-data:

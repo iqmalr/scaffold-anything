@@ -1,0 +1,48 @@
+package domain
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+var (
+	ErrEmailTaken         = errors.New("email is already registered")
+	ErrUserNotFound       = errors.New("user not found")
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrUnauthorized       = errors.New("unauthorized")
+)
+
+type Account struct {
+	User         User
+	PasswordHash string
+}
+
+type UserRepository interface {
+	Create(ctx context.Context, email, passwordHash string) (User, error)
+	FindByEmail(ctx context.Context, email string) (Account, error)
+}
+
+type PasswordHasher interface {
+	Hash(password string) (string, error)
+	Matches(hash, password string) bool
+}
+
+type TokenIssuer interface {
+	Issue(userID int64) (token string, expiresIn time.Duration, err error)
+}
+
+type TokenVerifier interface {
+	Verify(token string) (userID int64, err error)
+}
+
+type RefreshTokenGenerator interface {
+	New() (token, hash string, err error)
+	Hash(token string) string
+}
+
+type RefreshTokenStore interface {
+	Save(ctx context.Context, userID int64, hash string, expiresAt time.Time) error
+	Consume(ctx context.Context, hash string) (userID int64, err error)
+	Revoke(ctx context.Context, hash string) error
+}

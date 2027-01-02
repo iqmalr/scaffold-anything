@@ -1,0 +1,27 @@
+package delivery
+
+import (
+	"log/slog"
+	"strings"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/internal/domain"
+)
+
+func requireToken(verifier domain.TokenVerifier) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			scheme, token, found := strings.Cut(c.Request().Header.Get("Authorization"), " ")
+			token = strings.TrimSpace(token)
+			if !found || !strings.EqualFold(scheme, "Bearer") || token == "" {
+				return unauthorized()
+			}
+			if _, err := verifier.Verify(token); err != nil {
+				slog.Debug("token rejected", "error", err)
+				return unauthorized()
+			}
+			return next(c)
+		}
+	}
+}

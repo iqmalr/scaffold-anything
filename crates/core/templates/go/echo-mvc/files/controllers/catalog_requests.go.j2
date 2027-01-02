@@ -1,0 +1,44 @@
+package controllers
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/utils"
+)
+
+func decodeJSON[T any](c *echo.Context) (T, error) {
+	decoder := json.NewDecoder(c.Request().Body)
+	decoder.DisallowUnknownFields()
+	var body T
+	if err := decoder.Decode(&body); err != nil {
+		return body, utils.InvalidRequest("invalid JSON body: " + err.Error())
+	}
+	return body, nil
+}
+
+func pathID(c *echo.Context) (int64, error) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		return 0, utils.InvalidRequest("id must be a 64-bit integer")
+	}
+	return id, nil
+}
+
+func optionalInt(c *echo.Context, name string) (*int64, error) {
+	values, present := c.QueryParams()[name]
+	if !present {
+		return nil, nil
+	}
+	raw := ""
+	if len(values) > 0 {
+		raw = values[0]
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return nil, utils.InvalidRequest(name + " must be an integer")
+	}
+	return &value, nil
+}

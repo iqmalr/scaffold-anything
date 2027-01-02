@@ -1,0 +1,12 @@
+FROM golang:{% if language_version == "latest" %}1{% else %}{{ language_version }}{% endif %}-trixie AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -trimpath -o /out/server .
+
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=build /out/server /server
+ENV HOST=0.0.0.0 PORT=3000
+EXPOSE 3000
+ENTRYPOINT ["/server"]

@@ -1,0 +1,80 @@
+package utils
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+)
+
+type errorBody struct {
+	Error errorDetail `json:"error"`
+}
+
+type errorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type APIError struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e *APIError) Error() string {
+	return e.message
+}
+
+func NewError(status int, code, message string) *APIError {
+	return &APIError{status: status, code: code, message: message}
+}
+
+func InvalidRequest(message string) error {
+	return NewError(http.StatusBadRequest, "invalid_request", message)
+}
+{%- if auth == "jwt" %}
+
+func Unauthorized() error {
+	return NewError(http.StatusUnauthorized, "unauthorized", "missing, invalid or expired token")
+}
+{%- endif %}
+
+func HandleError(c *echo.Context, err error) {
+	if response, unwrapErr := echo.UnwrapResponse(c.Response()); unwrapErr == nil && response.Committed {
+		return
+	}
+	var api *APIError
+	var coded interface{ StatusCode() int }
+	switch {
+	case errors.As(err, &api):
+	case errors.As(err, &coded):
+		api = statusError(coded.StatusCode())
+	default:
+		slog.Error("internal error", "error", err)
+		api = NewError(http.StatusInternalServerError, "internal", "internal server error")
+	}
+	if api.code == "unauthorized" {
+		c.Response().Header().Set("WWW-Authenticate", "Bearer")
+	}
+	if err := c.JSON(api.status, errorBody{Error: errorDetail{Code: api.code, Message: api.message}}); err != nil {
+		slog.Error("writing the error response failed", "error", err)
+	}
+}
+
+func statusError(status int) *APIError {
+	switch status {
+	case http.StatusNotFound:
+		return NewError(status, "not_found", "route not found")
+	case http.StatusMethodNotAllowed:
+		return NewError(status, "method_not_allowed", "method not allowed")
+	case http.StatusRequestEntityTooLarge:
+		return NewError(status, "invalid_request", "request body is too large")
+	case http.StatusBadRequest, http.StatusUnsupportedMediaType:
+		return NewError(http.StatusBadRequest, "invalid_request", "invalid request")
+	default:
+		slog.Error("unexpected http error", "status", status)
+		return NewError(http.StatusInternalServerError, "internal", "internal server error")
+	}
+}

@@ -1,0 +1,40 @@
+package domain
+
+import "strings"
+
+const (
+	EmailMax    = 254
+	PasswordMin = 8
+	PasswordMax = 72
+)
+
+type User struct {
+	ID    int64  `json:"id"`
+	Email string `json:"email"`
+}
+
+type Credentials struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+func (c Credentials) ValidatedForRegistration() (Credentials, error) {
+	email := NormalizeEmail(c.Email)
+	if !plausibleEmail(email) {
+		return Credentials{}, &ValidationError{Message: "email must look like name@example.com and be at most 254 characters"}
+	}
+	if len(c.Password) < PasswordMin || len(c.Password) > PasswordMax {
+		return Credentials{}, &ValidationError{Message: "password must be 8 to 72 bytes"}
+	}
+	return Credentials{Email: email, Password: c.Password}, nil
+}
+
+func plausibleEmail(email string) bool {
+	local, host, found := strings.Cut(email, "@")
+	return found && len(email) <= EmailMax && local != "" && host != "" &&
+		!strings.Contains(host, "@") && !strings.ContainsAny(email, " \t\r\n")
+}

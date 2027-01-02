@@ -1,0 +1,23 @@
+package controllers
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+func modelError(err error) error {
+	var validation *models.ValidationError
+	switch {
+	case errors.As(err, &validation):
+		return utils.NewError(http.StatusBadRequest, "validation_failed", validation.Message)
+	case errors.Is(err, models.ErrNotFound):
+		return utils.NewError(http.StatusNotFound, "not_found", "item not found")
+	default:
+		slog.Error("internal error", "error", err)
+		return utils.NewError(http.StatusInternalServerError, "internal", "internal server error")
+	}
+}

@@ -1,0 +1,161 @@
+package delivery_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+{%- if auth != "jwt" %}
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/delivery"
+	"{{ project_name }}/internal/testsupport"
+{%- endif %}
+)
+
+type readiness struct{ err error }
+
+func (r readiness) Check(context.Context) error { return r.err }
+
+func newApp(ready error) http.Handler {
+{%- if auth == "jwt" %}
+	return newSignedInApp(ready)
+{%- else %}
+	return delivery.NewRouter(delivery.Dependencies{
+		Categories: application.NewCategoryService(&testsupport.MemoryCategories{}),
+		Products:   application.NewProductService(&testsupport.MemoryProducts{}),
+		Readiness:  readiness{err: ready},
+	})
+{%- endif %}
+}
+
+func call(t *testing.T, app http.Handler, method, uri, body string) (int, map[string]any, []any) {
+	t.Helper()
+	request := httptest.NewRequest(method, uri, strings.NewReader(body))
+	if body != "" {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	recorder := httptest.NewRecorder()
+	app.ServeHTTP(recorder, request)
+	var object map[string]any
+	var array []any
+	raw := recorder.Body.Bytes()
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &object); err != nil {
+			if err := json.Unmarshal(raw, &array); err != nil {
+				t.Fatalf("response is not JSON: %s", raw)
+			}
+		}
+	}
+	return recorder.Code, object, array
+}
+
+func errorCode(body map[string]any) any {
+	detail, _ := body["error"].(map[string]any)
+	return detail["code"]
+}
+
+func TestHealthIsOk(t *testing.T) {
+	status, body, _ := call(t, newApp(nil), "GET", "/health", "")
+	if status != http.StatusOK || body["status"] != "ok" {
+		t.Fatalf("got %d %v", status, body)
+	}
+}
+
+func TestReadyFollowsReadiness(t *testing.T) {
+	if status, _, _ := call(t, newApp(nil), "GET", "/ready", ""); status != http.StatusOK {
+		t.Fatalf("ready: got %d", status)
+	}
+	status, body, _ := call(t, newApp(errors.New("down")), "GET", "/ready", "")
+	if status != http.StatusServiceUnavailable || errorCode(body) != "unavailable" {
+		t.Fatalf("not ready: got %d %v", status, body)
+	}
+}
+
+func TestCatalogFlow(t *testing.T) {
+	app := newApp(nil)
+
+	status, category, _ := call(t, app, "POST", "/api/v1/categories", `{"name":"tools"}`)
+	if status != http.StatusCreated || category["id"] != float64(1) || category["name"] != "tools" {
+		t.Fatalf("create category: got %d %v", status, category)
+	}
+	if status, body, _ := call(t, app, "POST", "/api/v1/categories", `{"name":"tools"}`); status != http.StatusConflict || errorCode(body) != "conflict" {
+		t.Fatalf("duplicate category: got %d %v", status, body)
+	}
+	status, renamed, _ := call(t, app, "PUT", "/api/v1/categories/1", `{"name":"hardware"}`)
+	if status != http.StatusOK || renamed["name"] != "hardware" {
+		t.Fatalf("replace category: got %d %v", status, renamed)
+	}
+
+	status, product, _ := call(t, app, "POST", "/api/v1/products", `{"category_id":1,"name":"pen","description":"blue","price_cents":250}`)
+	if status != http.StatusCreated || product["id"] != float64(1) || product["price_cents"] != float64(250) {
+		t.Fatalf("create product: got %d %v", status, product)
+	}
+	status, got, _ := call(t, app, "GET", "/api/v1/products/1", "")
+	if status != http.StatusOK || got["name"] != "pen" {
+		t.Fatalf("get product: got %d %v", status, got)
+	}
+	status, replaced, _ := call(t, app, "PUT", "/api/v1/products/1", `{"category_id":1,"name":"ink","price_cents":300}`)
+	if status != http.StatusOK || replaced["name"] != "ink" || replaced["description"] != nil {
+		t.Fatalf("replace product: got %d %v", status, replaced)
+	}
+	if status, _, list := call(t, app, "GET", "/api/v1/products?category_id=1", ""); status != http.StatusOK || len(list) != 1 {
+		t.Fatalf("list by category: got %d %v", status, list)
+	}
+	if status, _, list := call(t, app, "GET", "/api/v1/products?category_id=2", ""); status != http.StatusOK || len(list) != 0 {
+		t.Fatalf("list of another category: got %d %v", status, list)
+	}
+	if status, _, _ := call(t, app, "DELETE", "/api/v1/products/1", ""); status != http.StatusNoContent {
+		t.Fatalf("delete product: got %d", status)
+	}
+	if status, _, _ := call(t, app, "GET", "/api/v1/products/1", ""); status != http.StatusNotFound {
+		t.Fatalf("get product after delete: got %d", status)
+	}
+	if status, _, _ := call(t, app, "DELETE", "/api/v1/categories/1", ""); status != http.StatusNoContent {
+		t.Fatalf("delete category: got %d", status)
+	}
+}
+
+func TestEmptyListsAreArrays(t *testing.T) {
+	for _, uri := range []string{"/api/v1/categories", "/api/v1/products"} {
+		status, _, list := call(t, newApp(nil), "GET", uri, "")
+		if status != http.StatusOK || list == nil || len(list) != 0 {
+			t.Fatalf("%s: got %d %v", uri, status, list)
+		}
+	}
+}
+
+func TestErrorsUseTheApiFormat(t *testing.T) {
+	app := newApp(nil)
+	cases := []struct {
+		name, method, uri, body string
+		status                  int
+		code                    string
+	}{
+		{"missing category", "GET", "/api/v1/categories/7", "", http.StatusNotFound, "not_found"},
+		{"missing product", "GET", "/api/v1/products/7", "", http.StatusNotFound, "not_found"},
+		{"blank category name", "POST", "/api/v1/categories", `{"name":" "}`, http.StatusBadRequest, "validation_failed"},
+		{"blank product name", "POST", "/api/v1/products", `{"category_id":1,"name":" ","price_cents":1}`, http.StatusBadRequest, "validation_failed"},
+		{"missing category id", "POST", "/api/v1/products", `{"name":"pen","price_cents":1}`, http.StatusBadRequest, "validation_failed"},
+		{"negative price", "POST", "/api/v1/products", `{"category_id":1,"name":"pen","price_cents":-1}`, http.StatusBadRequest, "validation_failed"},
+		{"unknown field", "POST", "/api/v1/categories", `{"name":"a","extra":1}`, http.StatusBadRequest, "invalid_request"},
+		{"malformed json", "POST", "/api/v1/products", `{`, http.StatusBadRequest, "invalid_request"},
+		{"non-numeric id", "GET", "/api/v1/products/abc", "", http.StatusBadRequest, "invalid_request"},
+		{"non-numeric limit", "GET", "/api/v1/categories?limit=x", "", http.StatusBadRequest, "invalid_request"},
+		{"non-numeric category filter", "GET", "/api/v1/products?category_id=x", "", http.StatusBadRequest, "invalid_request"},
+		{"limit too high", "GET", "/api/v1/products?limit=1000", "", http.StatusBadRequest, "validation_failed"},
+		{"unknown route", "GET", "/nope", "", http.StatusNotFound, "not_found"},
+		{"wrong method", "PATCH", "/api/v1/products/1", "", http.StatusMethodNotAllowed, "method_not_allowed"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			status, body, _ := call(t, app, tc.method, tc.uri, tc.body)
+			if status != tc.status || errorCode(body) != tc.code {
+				t.Fatalf("got %d %v, want %d %s", status, body, tc.status, tc.code)
+			}
+		})
+	}
+}
