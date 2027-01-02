@@ -1,0 +1,20 @@
+package {{ package_name }}.repository;
+
+import {{ package_name }}.entity.Category;
+import {{ package_name }}.model.request.CategoryRequest;
+import java.util.List;
+import java.util.Optional;
+
+public interface CategoryRepository {
+  Category create(CategoryRequest category);
+
+  List<Category> list(long limit, long offset);
+
+  Optional<Category> get(long id);
+
+  Optional<Category> replace(long id, CategoryRequest category);
+
+  boolean delete(long id);
+
+  void check();
+}

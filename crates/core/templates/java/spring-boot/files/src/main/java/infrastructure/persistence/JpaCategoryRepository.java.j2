@@ -1,0 +1,84 @@
+package {{ package_name }}.infrastructure.persistence;
+
+import java.util.List;
+import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+import {{ package_name }}.domain.Category;
+import {{ package_name }}.domain.CategoryRepository;
+import {{ package_name }}.domain.ConflictException;
+import {{ package_name }}.domain.NewCategory;
+import {{ package_name }}.domain.Readiness;
+
+@Repository
+public class JpaCategoryRepository implements CategoryRepository, Readiness {
+  private final CategoryJpaRepository categories;
+
+  JpaCategoryRepository(CategoryJpaRepository categories) {
+    this.categories = categories;
+  }
+
+  @Override
+  public Category create(NewCategory category) {
+    try {
+      return categories.saveAndFlush(new CategoryEntity(category.name())).toCategory();
+    } catch (DataIntegrityViolationException e) {
+      throw nameTaken(e);
+    }
+  }
+
+  @Override
+  public List<Category> list(long limit, long offset) {
+    return categories.page(limit, offset).stream().map(CategoryEntity::toCategory).toList();
+  }
+
+  @Override
+  public Optional<Category> get(long id) {
+    return categories.findById(id).map(CategoryEntity::toCategory);
+  }
+
+  @Override
+  @Transactional
+  public Optional<Category> replace(long id, NewCategory category) {
+    return categories
+        .findById(id)
+        .map(entity -> {
+          entity.apply(category.name());
+          try {
+            categories.flush();
+          } catch (DataIntegrityViolationException e) {
+            throw nameTaken(e);
+          }
+          return entity.toCategory();
+        });
+  }
+
+  @Override
+  public boolean delete(long id) {
+    try {
+      return categories.removeById(id) > 0;
+    } catch (DataIntegrityViolationException e) {
+      throw inUse(e);
+    }
+  }
+
+  @Override
+  public void check() {
+    categories.ping();
+  }
+
+  private static RuntimeException nameTaken(DataIntegrityViolationException e) {
+    if (SqlStates.is(e, SqlStates.UNIQUE_VIOLATION)) {
+      return new ConflictException("a category with this name already exists");
+    }
+    return e;
+  }
+
+  private static RuntimeException inUse(DataIntegrityViolationException e) {
+    if (SqlStates.is(e, SqlStates.FOREIGN_KEY_VIOLATION)) {
+      return new ConflictException("the category still has products");
+    }
+    return e;
+  }
+}

@@ -1,0 +1,19 @@
+package {{ package_name }}.infrastructure.persistence;
+
+import java.sql.SQLException;
+
+final class SqlStates {
+  static final String UNIQUE_VIOLATION = "23505";
+  static final String FOREIGN_KEY_VIOLATION = "23503";
+
+  private SqlStates() {}
+
+  static boolean is(Throwable error, String state) {
+    for (var cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof SQLException sql && state.equals(sql.getSQLState())) {
+        return true;
+      }
+    }
+    return false;
+  }
+}

@@ -1,0 +1,17 @@
+package {{ package_name }}.service;
+
+import {{ package_name }}.entity.Product;
+import {{ package_name }}.model.request.ProductRequest;
+import java.util.List;
+
+public interface ProductService {
+  Product create(ProductRequest product);
+
+  List<Product> list(Long categoryId, Long limit, Long offset);
+
+  Product get(long id);
+
+  Product replace(long id, ProductRequest product);
+
+  void delete(long id);
+}

@@ -1,0 +1,48 @@
+package {{ package_name }}.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import {{ package_name }}.exception.NotFoundException;
+import {{ package_name }}.exception.ValidationException;
+import {{ package_name }}.model.request.CategoryRequest;
+import {{ package_name }}.model.request.ProductRequest;
+import {{ package_name }}.testsupport.InMemoryCatalog;
+import org.junit.jupiter.api.Test;
+
+class ProductServiceImplTest {
+  private final InMemoryCatalog catalog = new InMemoryCatalog();
+  private final ProductServiceImpl service = new ProductServiceImpl(catalog.products);
+  private final long tools =
+      new CategoryServiceImpl(catalog.categories).create(new CategoryRequest("tools")).id();
+
+  @Test
+  void storesOnlyValidProductsOfAKnownCategory() {
+    assertThrows(
+        ValidationException.class, () -> service.create(new ProductRequest(tools, "", null, 1L)));
+    assertThrows(
+        ValidationException.class, () -> service.create(new ProductRequest(99L, "pen", null, 1L)));
+    var created = service.create(new ProductRequest(tools, " pen ", null, 250L));
+    assertEquals("pen", created.name());
+    assertEquals(250L, created.priceCents());
+    assertEquals(1, service.list(null, null, null).size());
+  }
+
+  @Test
+  void filtersByCategoryAndChecksPaging() {
+    service.create(new ProductRequest(tools, "pen", null, 1L));
+    assertEquals(1, service.list(tools, null, null).size());
+    assertEquals(0, service.list(99L, null, null).size());
+    assertThrows(ValidationException.class, () -> service.list(null, 0L, null));
+    assertThrows(ValidationException.class, () -> service.list(null, null, -1L));
+  }
+
+  @Test
+  void reportsMissingProducts() {
+    assertThrows(NotFoundException.class, () -> service.get(9));
+    assertThrows(
+        NotFoundException.class,
+        () -> service.replace(9, new ProductRequest(tools, "pen", null, 1L)));
+    assertThrows(NotFoundException.class, () -> service.delete(9));
+  }
+}

@@ -1,5 +1,5 @@
 id: java/spring-boot
-version: 0.3.0
+version: 0.4.0
 schema_version: "1"
 language_min_version: "21"
 files:
@@ -43,41 +43,51 @@ files:
     when: build_tool == "gradle"
   - path: src/main/resources/application.properties
   - path: src/main/resources/db/migration/V1__create_items.sql
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/Application.java"
     source: src/main/java/Application.java
   - path: "src/main/java/{{ package_path }}/delivery/StrictStrings.java"
     source: src/main/java/delivery/StrictStrings.java
   - path: "src/main/java/{{ package_path }}/domain/Item.java"
     source: src/main/java/domain/Item.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/domain/NewItem.java"
     source: src/main/java/domain/NewItem.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/domain/ItemRepository.java"
     source: src/main/java/domain/ItemRepository.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/domain/Readiness.java"
     source: src/main/java/domain/Readiness.java
   - path: "src/main/java/{{ package_path }}/domain/ValidationException.java"
     source: src/main/java/domain/ValidationException.java
   - path: "src/main/java/{{ package_path }}/domain/NotFoundException.java"
     source: src/main/java/domain/NotFoundException.java
+    when: example != "catalog"
+  - path: "src/main/java/{{ package_path }}/domain/NotFoundException.java"
+    source: src/main/java/domain/CatalogNotFoundException.java
+    when: example == "catalog"
   - path: "src/main/java/{{ package_path }}/application/ItemService.java"
     source: src/main/java/application/ItemService.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/infrastructure/persistence/JdbcItemRepository.java"
     source: src/main/java/infrastructure/persistence/JdbcItemRepository.java
-    when: data_access == "jdbc"
+    when: example != "catalog" and data_access == "jdbc"
   - path: "src/main/java/{{ package_path }}/infrastructure/persistence/ItemEntity.java"
     source: src/main/java/infrastructure/persistence/ItemEntity.java
-    when: data_access == "jpa"
+    when: example != "catalog" and data_access == "jpa"
   - path: "src/main/java/{{ package_path }}/infrastructure/persistence/ItemJpaRepository.java"
     source: src/main/java/infrastructure/persistence/ItemJpaRepository.java
-    when: data_access == "jpa"
+    when: example != "catalog" and data_access == "jpa"
   - path: "src/main/java/{{ package_path }}/infrastructure/persistence/JpaItemRepository.java"
     source: src/main/java/infrastructure/persistence/JpaItemRepository.java
-    when: data_access == "jpa"
+    when: example != "catalog" and data_access == "jpa"
   - path: "src/main/java/{{ package_path }}/delivery/ItemController.java"
     source: src/main/java/delivery/ItemController.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/delivery/InvalidRequestException.java"
     source: src/main/java/delivery/InvalidRequestException.java
-    when: example == "crud"
+    when: example != "minimal"
   - path: "src/main/java/{{ package_path }}/delivery/HealthController.java"
     source: src/main/java/delivery/HealthController.java
   - path: "src/main/java/{{ package_path }}/delivery/ErrorResponse.java"
@@ -92,16 +102,110 @@ files:
     source: src/test/java/config/DatabaseUrlTest.java
   - path: "src/test/java/{{ package_path }}/domain/NewItemTest.java"
     source: src/test/java/domain/NewItemTest.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/testsupport/InMemoryItemRepository.java"
     source: src/test/java/testsupport/InMemoryItemRepository.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/application/ItemServiceTest.java"
     source: src/test/java/application/ItemServiceTest.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/delivery/ItemControllerTest.java"
     source: src/test/java/delivery/ItemControllerTest.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/ArchitectureTest.java"
     source: src/test/java/ArchitectureTest.java
   - path: "src/test/java/{{ package_path }}/ItemApiIntegrationTest.java"
     source: src/test/java/ItemApiIntegrationTest.java
+    when: example != "catalog"
+  - path: src/main/resources/db/migration/V1__create_catalog.sql
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/domain/Category.java"
+    source: src/main/java/domain/Category.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/domain/Product.java"
+    source: src/main/java/domain/Product.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/domain/NewCategory.java"
+    source: src/main/java/domain/NewCategory.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/domain/NewProduct.java"
+    source: src/main/java/domain/NewProduct.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/domain/CategoryRepository.java"
+    source: src/main/java/domain/CategoryRepository.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/domain/ProductRepository.java"
+    source: src/main/java/domain/ProductRepository.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/domain/ConflictException.java"
+    source: src/main/java/domain/ConflictException.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/application/CategoryService.java"
+    source: src/main/java/application/CategoryService.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/application/ProductService.java"
+    source: src/main/java/application/ProductService.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/application/Paging.java"
+    source: src/main/java/application/Paging.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/delivery/CategoryController.java"
+    source: src/main/java/delivery/CategoryController.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/delivery/ProductController.java"
+    source: src/main/java/delivery/ProductController.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/delivery/QueryParams.java"
+    source: src/main/java/delivery/QueryParams.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/SqlStates.java"
+    source: src/main/java/infrastructure/persistence/SqlStates.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/CategoryEntity.java"
+    source: src/main/java/infrastructure/persistence/CategoryEntity.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/ProductEntity.java"
+    source: src/main/java/infrastructure/persistence/ProductEntity.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/CategoryJpaRepository.java"
+    source: src/main/java/infrastructure/persistence/CategoryJpaRepository.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/ProductJpaRepository.java"
+    source: src/main/java/infrastructure/persistence/ProductJpaRepository.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/JpaCategoryRepository.java"
+    source: src/main/java/infrastructure/persistence/JpaCategoryRepository.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/JpaProductRepository.java"
+    source: src/main/java/infrastructure/persistence/JpaProductRepository.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/JdbcCategoryRepository.java"
+    source: src/main/java/infrastructure/persistence/JdbcCategoryRepository.java
+    when: example == "catalog" and data_access == "jdbc"
+  - path: "src/main/java/{{ package_path }}/infrastructure/persistence/JdbcProductRepository.java"
+    source: src/main/java/infrastructure/persistence/JdbcProductRepository.java
+    when: example == "catalog" and data_access == "jdbc"
+  - path: "src/test/java/{{ package_path }}/CatalogApiIntegrationTest.java"
+    source: src/test/java/CatalogApiIntegrationTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/delivery/CatalogControllerTest.java"
+    source: src/test/java/delivery/CatalogControllerTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/domain/NewCategoryTest.java"
+    source: src/test/java/domain/NewCategoryTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/domain/NewProductTest.java"
+    source: src/test/java/domain/NewProductTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/application/CategoryServiceTest.java"
+    source: src/test/java/application/CategoryServiceTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/application/ProductServiceTest.java"
+    source: src/test/java/application/ProductServiceTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/testsupport/InMemoryCatalog.java"
+    source: src/test/java/testsupport/InMemoryCatalog.java
+    when: example == "catalog"
   - path: src/main/resources/db/migration/V2__create_users.sql
     when: auth == "jwt"
   - path: src/main/resources/db/migration/V3__create_refresh_tokens.sql

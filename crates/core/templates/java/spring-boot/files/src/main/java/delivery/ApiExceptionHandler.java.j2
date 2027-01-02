@@ -3,6 +3,9 @@ package {{ package_name }}.delivery;
 {% if auth == "jwt" %}import {{ package_name }}.domain.EmailTakenException;
 import {{ package_name }}.domain.InvalidCredentialsException;
 {% endif %}import {{ package_name }}.domain.NotFoundException;
+{%- if example == "catalog" %}
+import {{ package_name }}.domain.ConflictException;
+{%- endif %}
 {%- if auth == "jwt" %}
 import {{ package_name }}.domain.UnauthorizedException;
 {%- endif %}
@@ -35,6 +38,13 @@ public class ApiExceptionHandler {
   ResponseEntity<ErrorResponse> notFound(NotFoundException e) {
     return error(HttpStatus.NOT_FOUND, "not_found", e.getMessage());
   }
+{%- if example == "catalog" %}
+
+  @ExceptionHandler(ConflictException.class)
+  ResponseEntity<ErrorResponse> conflict(ConflictException e) {
+    return error(HttpStatus.CONFLICT, "conflict", e.getMessage());
+  }
+{%- endif %}
 {%- if auth == "jwt" %}
 
   @ExceptionHandler(EmailTakenException.class)
@@ -54,7 +64,7 @@ public class ApiExceptionHandler {
         .body(ErrorResponse.of("unauthorized", "missing, invalid or expired token"));
   }
 {%- endif %}
-{%- if example == "crud" %}
+{%- if example == "crud" or example == "catalog" %}
 
   @ExceptionHandler(InvalidRequestException.class)
   ResponseEntity<ErrorResponse> invalid(InvalidRequestException e) {

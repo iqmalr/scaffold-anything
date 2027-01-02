@@ -1,0 +1,233 @@
+{% if auth == "jwt" %}package {{ package_name }};
+
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@Tag("integration")
+@SpringBootTest(properties = "JWT_SECRET=integration-test-secret-0123456789-abcdef")
+@AutoConfigureMockMvc
+class CatalogApiIntegrationTest {
+  private final ObjectMapper json = new ObjectMapper();
+
+  @Autowired private MockMvc mvc;
+
+  private ResultActions send(String path, String body) throws Exception {
+    return mvc.perform(
+        post("/api/v1/auth/" + path).contentType(MediaType.APPLICATION_JSON).content(body));
+  }
+
+  private JsonNode body(ResultActions result) throws Exception {
+    return json.readTree(result.andReturn().getResponse().getContentAsString());
+  }
+
+  private static String credentials(String email) {
+    return "{\"email\":\"" + email + "\",\"password\":\"password1\"}";
+  }
+
+  private static String refreshBody(String token) {
+    return "{\"refresh_token\":\"" + token + "\"}";
+  }
+
+  private static MockHttpServletRequestBuilder withBody(
+      MockHttpServletRequestBuilder request, String bearer, String body) {
+    return request
+        .header("Authorization", bearer)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body);
+  }
+
+  @Test
+  void registersLogsInAndStoresTheCatalogInPostgres() throws Exception {
+    var email = UUID.randomUUID() + "@example.com";
+    send("register", credentials(email))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.email").value(email));
+    send("register", credentials(email.toUpperCase()))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error.code").value("email_taken"));
+    send("login", credentials(email).replace("password1", "wrong-password"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error.code").value("invalid_credentials"));
+
+    var session = body(send("login", credentials(email)).andExpect(status().isOk()));
+    var bearer = "Bearer " + session.get("access_token").asString();
+
+    mvc.perform(get("/api/v1/categories")).andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/v1/products")).andExpect(status().isUnauthorized());
+    catalogRoundTrip(bearer);
+    mvc.perform(get("/ready")).andExpect(status().isOk());
+  }
+
+  @Test
+  void rotatesRefreshTokensAndRevokesTheFamilyOnReuse() throws Exception {
+    var email = UUID.randomUUID() + "@example.com";
+    send("register", credentials(email)).andExpect(status().isCreated());
+    var first = body(send("login", credentials(email)).andExpect(status().isOk()));
+    var firstToken = first.get("refresh_token").asString();
+
+    var second = body(send("refresh", refreshBody(firstToken)).andExpect(status().isOk()));
+    var secondToken = second.get("refresh_token").asString();
+    assertNotEquals(firstToken, secondToken);
+
+    send("refresh", refreshBody(firstToken))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error.code").value("unauthorized"));
+    send("refresh", refreshBody(secondToken)).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void logoutRevokesTheRefreshToken() throws Exception {
+    var email = UUID.randomUUID() + "@example.com";
+    send("register", credentials(email)).andExpect(status().isCreated());
+    var session = body(send("login", credentials(email)).andExpect(status().isOk()));
+    var token = session.get("refresh_token").asString();
+
+    send("logout", refreshBody(token)).andExpect(status().isNoContent());
+    send("logout", refreshBody("never-issued")).andExpect(status().isNoContent());
+    send("refresh", refreshBody(token)).andExpect(status().isUnauthorized());
+  }
+
+  private void catalogRoundTrip(String bearer) throws Exception {
+    var name = "tools-" + UUID.randomUUID();
+    var category =
+        body(mvc.perform(
+                    withBody(post("/api/v1/categories"), bearer, "{\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated()))
+            .get("id")
+            .asLong();
+    mvc.perform(withBody(post("/api/v1/categories"), bearer, "{\"name\":\"" + name + "\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error.code").value("conflict"));
+    mvc.perform(
+            withBody(
+                post("/api/v1/products"),
+                bearer,
+                "{\"category_id\":999999999,\"name\":\"pen\",\"price_cents\":1}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    var product =
+        body(mvc.perform(
+                    withBody(
+                        post("/api/v1/products"),
+                        bearer,
+                        "{\"category_id\":" + category + ",\"name\":\"pen\",\"price_cents\":250}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.price_cents").value(250)))
+            .get("id")
+            .asLong();
+    mvc.perform(
+            withBody(
+                put("/api/v1/products/" + product),
+                bearer,
+                "{\"category_id\":" + category + ",\"name\":\"ink\",\"price_cents\":300}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.name").value("ink"));
+    mvc.perform(get("/api/v1/products?category_id=" + category).header("Authorization", bearer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(product));
+    mvc.perform(delete("/api/v1/categories/" + category).header("Authorization", bearer))
+        .andExpect(status().isConflict());
+    mvc.perform(delete("/api/v1/products/" + product).header("Authorization", bearer))
+        .andExpect(status().isNoContent());
+    mvc.perform(delete("/api/v1/categories/" + category).header("Authorization", bearer))
+        .andExpect(status().isNoContent());
+    mvc.perform(get("/api/v1/categories/" + category).header("Authorization", bearer))
+        .andExpect(status().isNotFound());
+  }
+}
+{% else %}package {{ package_name }};
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.ObjectMapper;
+
+@Tag("integration")
+@SpringBootTest
+@AutoConfigureMockMvc
+class CatalogApiIntegrationTest {
+  private final ObjectMapper json = new ObjectMapper();
+
+  @Autowired private MockMvc mvc;
+
+  private static MockHttpServletRequestBuilder withBody(
+      MockHttpServletRequestBuilder request, String body) {
+    return request.contentType(MediaType.APPLICATION_JSON).content(body);
+  }
+
+  private long id(org.springframework.test.web.servlet.ResultActions result) throws Exception {
+    return json.readTree(result.andReturn().getResponse().getContentAsString()).get("id").asLong();
+  }
+
+  @Test
+  void storesTheCatalogInPostgres() throws Exception {
+    var name = "tools-" + UUID.randomUUID();
+    var category =
+        id(
+            mvc.perform(withBody(post("/api/v1/categories"), "{\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated()));
+    mvc.perform(withBody(post("/api/v1/categories"), "{\"name\":\"" + name + "\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error.code").value("conflict"));
+    mvc.perform(
+            withBody(
+                post("/api/v1/products"),
+                "{\"category_id\":999999999,\"name\":\"pen\",\"price_cents\":1}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    var product =
+        id(
+            mvc.perform(
+                    withBody(
+                        post("/api/v1/products"),
+                        "{\"category_id\":" + category + ",\"name\":\"pen\",\"price_cents\":250}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.price_cents").value(250)));
+    mvc.perform(
+            withBody(
+                put("/api/v1/products/" + product),
+                "{\"category_id\":" + category + ",\"name\":\"ink\",\"price_cents\":300}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.name").value("ink"));
+    mvc.perform(get("/api/v1/products?category_id=" + category))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].id").value(product));
+    mvc.perform(delete("/api/v1/categories/" + category)).andExpect(status().isConflict());
+    mvc.perform(delete("/api/v1/products/" + product)).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/v1/categories/" + category)).andExpect(status().isNoContent());
+    mvc.perform(get("/api/v1/categories/" + category)).andExpect(status().isNotFound());
+    mvc.perform(get("/ready")).andExpect(status().isOk());
+  }
+}
+{% endif %}

@@ -1,0 +1,42 @@
+package {{ package_name }}.application;
+
+import {{ package_name }}.domain.NewProduct;
+import {{ package_name }}.domain.NotFoundException;
+import {{ package_name }}.domain.Product;
+import {{ package_name }}.domain.ProductRepository;
+import java.util.List;
+
+public class ProductService {
+  private static final String MISSING = "product not found";
+
+  private final ProductRepository repository;
+
+  public ProductService(ProductRepository repository) {
+    this.repository = repository;
+  }
+
+  public Product create(NewProduct product) {
+    return repository.create(product.validated());
+  }
+
+  public List<Product> list(Long categoryId, Long limit, Long offset) {
+    var paging = Paging.of(limit, offset);
+    return repository.list(categoryId, paging.limit(), paging.offset());
+  }
+
+  public Product get(long id) {
+    return repository.get(id).orElseThrow(() -> new NotFoundException(MISSING));
+  }
+
+  public Product replace(long id, NewProduct product) {
+    return repository
+        .replace(id, product.validated())
+        .orElseThrow(() -> new NotFoundException(MISSING));
+  }
+
+  public void delete(long id) {
+    if (!repository.delete(id)) {
+      throw new NotFoundException(MISSING);
+    }
+  }
+}

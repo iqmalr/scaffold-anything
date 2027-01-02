@@ -1,0 +1,89 @@
+package {{ package_name }}.repository;
+
+import {{ package_name }}.entity.Product;
+import {{ package_name }}.exception.ValidationException;
+import {{ package_name }}.model.request.ProductRequest;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class JdbcProductRepository implements ProductRepository {
+  private static final String COLUMNS = "id, category_id, name, description, price_cents";
+
+  private final JdbcClient jdbc;
+
+  public JdbcProductRepository(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  @Override
+  public Product create(ProductRequest product) {
+    try {
+      return jdbc.sql(
+              "INSERT INTO products (category_id, name, description, price_cents)"
+                  + " VALUES (?, ?, ?, ?) RETURNING "
+                  + COLUMNS)
+          .params(product.categoryId(), product.name(), product.description(), product.priceCents())
+          .query(Product.class)
+          .single();
+    } catch (DataIntegrityViolationException e) {
+      throw unknownCategory(e);
+    }
+  }
+
+  @Override
+  public List<Product> list(Long categoryId, long limit, long offset) {
+    if (categoryId == null) {
+      return jdbc.sql("SELECT " + COLUMNS + " FROM products ORDER BY id LIMIT ? OFFSET ?")
+          .params(limit, offset)
+          .query(Product.class)
+          .list();
+    }
+    return jdbc.sql(
+            "SELECT "
+                + COLUMNS
+                + " FROM products WHERE category_id = ? ORDER BY id LIMIT ? OFFSET ?")
+        .params(categoryId, limit, offset)
+        .query(Product.class)
+        .list();
+  }
+
+  @Override
+  public Optional<Product> get(long id) {
+    return jdbc.sql("SELECT " + COLUMNS + " FROM products WHERE id = ?")
+        .param(id)
+        .query(Product.class)
+        .optional();
+  }
+
+  @Override
+  public Optional<Product> replace(long id, ProductRequest product) {
+    try {
+      return jdbc.sql(
+              "UPDATE products SET category_id = ?, name = ?, description = ?, price_cents = ?"
+                  + " WHERE id = ? RETURNING "
+                  + COLUMNS)
+          .params(
+              product.categoryId(), product.name(), product.description(), product.priceCents(), id)
+          .query(Product.class)
+          .optional();
+    } catch (DataIntegrityViolationException e) {
+      throw unknownCategory(e);
+    }
+  }
+
+  @Override
+  public boolean delete(long id) {
+    return jdbc.sql("DELETE FROM products WHERE id = ?").param(id).update() > 0;
+  }
+
+  private static RuntimeException unknownCategory(DataIntegrityViolationException e) {
+    if (SqlStates.is(e, SqlStates.FOREIGN_KEY_VIOLATION)) {
+      return new ValidationException("category_id does not exist");
+    }
+    return e;
+  }
+}

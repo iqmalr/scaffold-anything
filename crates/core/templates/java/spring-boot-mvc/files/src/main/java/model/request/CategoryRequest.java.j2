@@ -1,0 +1,19 @@
+package {{ package_name }}.model.request;
+
+import {{ package_name }}.exception.ValidationException;
+
+public record CategoryRequest(String name) {
+  public static final int NAME_MAX = 120;
+
+  public CategoryRequest validated() {
+    var trimmed = name == null ? "" : name.strip();
+    if (trimmed.isEmpty() || length(trimmed) > NAME_MAX) {
+      throw new ValidationException("name must be 1 to 120 characters");
+    }
+    return new CategoryRequest(trimmed);
+  }
+
+  private static int length(String value) {
+    return value.codePointCount(0, value.length());
+  }
+}

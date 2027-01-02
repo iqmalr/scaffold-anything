@@ -1,0 +1,18 @@
+package {{ package_name }}.repository;
+
+import {{ package_name }}.entity.Product;
+import {{ package_name }}.model.request.ProductRequest;
+import java.util.List;
+import java.util.Optional;
+
+public interface ProductRepository {
+  Product create(ProductRequest product);
+
+  List<Product> list(Long categoryId, long limit, long offset);
+
+  Optional<Product> get(long id);
+
+  Optional<Product> replace(long id, ProductRequest product);
+
+  boolean delete(long id);
+}

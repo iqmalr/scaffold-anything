@@ -1,0 +1,16 @@
+package {{ package_name }}.controller;
+
+final class QueryParams {
+  private QueryParams() {}
+
+  static Long integer(String name, String raw) {
+    if (raw == null) {
+      return null;
+    }
+    try {
+      return Long.valueOf(raw);
+    } catch (NumberFormatException e) {
+      throw new InvalidRequestException(name + " must be an integer");
+    }
+  }
+}

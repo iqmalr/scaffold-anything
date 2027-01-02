@@ -17,6 +17,10 @@ public class WebConfig implements WebMvcConfigurer {
   public void addInterceptors(InterceptorRegistry registry) {
     registry
         .addInterceptor(new BearerTokenInterceptor(tokens))
-        .addPathPatterns("/api/v1/items", "/api/v1/items/**");
+        .addPathPatterns({% if example == "catalog" %}
+            "/api/v1/categories",
+            "/api/v1/categories/**",
+            "/api/v1/products",
+            "/api/v1/products/**"{% else %}"/api/v1/items", "/api/v1/items/**"{% endif %});
   }
 }

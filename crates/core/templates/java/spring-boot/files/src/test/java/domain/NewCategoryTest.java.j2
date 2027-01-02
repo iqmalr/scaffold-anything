@@ -1,0 +1,26 @@
+package {{ package_name }}.domain;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
+
+class NewCategoryTest {
+  @Test
+  void trimsTheName() {
+    assertEquals("tools", new NewCategory("  tools ").validated().name());
+  }
+
+  @Test
+  void rejectsABlankOrTooLongName() {
+    assertThrows(ValidationException.class, () -> new NewCategory("  ").validated());
+    assertThrows(ValidationException.class, () -> new NewCategory(null).validated());
+    var tooLong = new NewCategory("a".repeat(NewCategory.NAME_MAX + 1));
+    assertThrows(ValidationException.class, tooLong::validated);
+  }
+
+  @Test
+  void countsCharactersNotBytes() {
+    new NewCategory("\u540d".repeat(NewCategory.NAME_MAX)).validated();
+  }
+}

@@ -1,0 +1,28 @@
+package {{ package_name }}.domain;
+
+public record NewProduct(Long categoryId, String name, String description, Long priceCents) {
+  public static final int NAME_MAX = 120;
+  public static final int DESCRIPTION_MAX = 1000;
+
+  public NewProduct validated() {
+    var trimmed = name == null ? "" : name.strip();
+    if (trimmed.isEmpty() || length(trimmed) > NAME_MAX) {
+      throw new ValidationException("name must be 1 to 120 characters");
+    }
+    if (description != null && length(description) > DESCRIPTION_MAX) {
+      throw new ValidationException("description must be at most 1000 characters");
+    }
+    if (categoryId == null || categoryId < 1) {
+      throw new ValidationException("category_id must be a positive integer");
+    }
+    var price = priceCents == null ? 0L : priceCents;
+    if (price < 0) {
+      throw new ValidationException("price_cents must not be negative");
+    }
+    return new NewProduct(categoryId, trimmed, description, price);
+  }
+
+  private static int length(String value) {
+    return value.codePointCount(0, value.length());
+  }
+}
