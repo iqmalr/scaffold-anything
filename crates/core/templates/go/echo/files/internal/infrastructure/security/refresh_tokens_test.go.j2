@@ -1,0 +1,18 @@
+package security
+
+import "testing"
+
+func TestNewReturnsADistinctTokenAndItsHash(t *testing.T) {
+	generator := RefreshTokens{}
+	first, firstHash, err := generator.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _, _ := generator.New()
+	if first == second || len(first) < 43 {
+		t.Fatalf("tokens must be distinct and at least 256 bits: %q %q", first, second)
+	}
+	if firstHash != generator.Hash(first) || firstHash == first {
+		t.Fatalf("the hash must derive from the token and differ from it: %q", firstHash)
+	}
+}

@@ -1,0 +1,84 @@
+package controllers
+
+import (
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/models"
+)
+
+type CategoryController struct {
+	store *models.Store
+}
+
+func NewCategoryController(store *models.Store) *CategoryController {
+	return &CategoryController{store: store}
+}
+
+func (h *CategoryController) Create(c *echo.Context) error {
+	input, err := decodeJSON[models.NewCategory](c)
+	if err != nil {
+		return err
+	}
+	created, err := h.store.CreateCategory(c.Request().Context(), input)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusCreated, created)
+}
+
+func (h *CategoryController) List(c *echo.Context) error {
+	limit, err := optionalInt(c, "limit")
+	if err != nil {
+		return err
+	}
+	offset, err := optionalInt(c, "offset")
+	if err != nil {
+		return err
+	}
+	categories, err := h.store.ListCategories(c.Request().Context(), limit, offset)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, categories)
+}
+
+func (h *CategoryController) Get(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	category, err := h.store.GetCategory(c.Request().Context(), id)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, category)
+}
+
+func (h *CategoryController) Replace(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	input, err := decodeJSON[models.NewCategory](c)
+	if err != nil {
+		return err
+	}
+	replaced, err := h.store.ReplaceCategory(c.Request().Context(), id, input)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, replaced)
+}
+
+func (h *CategoryController) Remove(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.store.DeleteCategory(c.Request().Context(), id); err != nil {
+		return modelError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}

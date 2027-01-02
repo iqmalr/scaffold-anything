@@ -1,0 +1,136 @@
+package controllers
+
+import (
+	"encoding/json"
+	"net/http"
+{% if example == "crud" %}	"strconv"
+{% endif %}
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+type ItemController struct {
+	store *models.Store
+}
+
+func NewItemController(store *models.Store) *ItemController {
+	return &ItemController{store: store}
+}
+
+func decodeItem(c *echo.Context) (models.NewItem, error) {
+	decoder := json.NewDecoder(c.Request().Body)
+	decoder.DisallowUnknownFields()
+	var item models.NewItem
+	if err := decoder.Decode(&item); err != nil {
+		return models.NewItem{}, utils.InvalidRequest("invalid JSON body: " + err.Error())
+	}
+	return item, nil
+}
+
+{%- if example == "crud" %}
+
+func itemID(c *echo.Context) (int64, error) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		return 0, utils.InvalidRequest("id must be a 64-bit integer")
+	}
+	return id, nil
+}
+
+func optionalInt(c *echo.Context, name string) (*int64, error) {
+	values, present := c.QueryParams()[name]
+	if !present {
+		return nil, nil
+	}
+	raw := ""
+	if len(values) > 0 {
+		raw = values[0]
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return nil, utils.InvalidRequest(name + " must be an integer")
+	}
+	return &value, nil
+}
+{%- endif %}
+
+func (h *ItemController) Create(c *echo.Context) error {
+	item, err := decodeItem(c)
+	if err != nil {
+		return err
+	}
+	created, err := h.store.CreateItem(c.Request().Context(), item)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusCreated, created)
+}
+
+{%- if example == "crud" %}
+
+func (h *ItemController) List(c *echo.Context) error {
+	limit, err := optionalInt(c, "limit")
+	if err != nil {
+		return err
+	}
+	offset, err := optionalInt(c, "offset")
+	if err != nil {
+		return err
+	}
+	items, err := h.store.ListItems(c.Request().Context(), limit, offset)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, items)
+}
+
+func (h *ItemController) Get(c *echo.Context) error {
+	id, err := itemID(c)
+	if err != nil {
+		return err
+	}
+	item, err := h.store.GetItem(c.Request().Context(), id)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, item)
+}
+
+func (h *ItemController) Replace(c *echo.Context) error {
+	id, err := itemID(c)
+	if err != nil {
+		return err
+	}
+	item, err := decodeItem(c)
+	if err != nil {
+		return err
+	}
+	replaced, err := h.store.ReplaceItem(c.Request().Context(), id, item)
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, replaced)
+}
+
+func (h *ItemController) Remove(c *echo.Context) error {
+	id, err := itemID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.store.DeleteItem(c.Request().Context(), id); err != nil {
+		return modelError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+{%- else %}
+
+func (h *ItemController) List(c *echo.Context) error {
+	items, err := h.store.ListItems(c.Request().Context())
+	if err != nil {
+		return modelError(err)
+	}
+	return c.JSON(http.StatusOK, items)
+}
+{%- endif %}

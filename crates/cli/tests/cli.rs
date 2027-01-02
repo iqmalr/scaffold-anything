@@ -475,6 +475,63 @@ fn the_catalog_example_writes_categories_and_products() {
 }
 
 #[test]
+fn the_echo_framework_writes_an_echo_project_and_go_alone_still_gives_gin() {
+    for (framework, architecture, module) in [
+        (Some("echo"), "clean", "github.com/labstack/echo/v5"),
+        (Some("echo"), "mvc", "github.com/labstack/echo/v5"),
+        (None, "clean", "github.com/gin-gonic/gin"),
+        (None, "mvc", "github.com/gin-gonic/gin"),
+    ] {
+        let dir = scratch(&format!(
+            "framework-{}-{architecture}",
+            framework.unwrap_or("default")
+        ));
+        let parent = dir.to_str().unwrap();
+        let mut args = vec![
+            "create",
+            "my-api",
+            "--language",
+            "go",
+            "--architecture",
+            architecture,
+            "--dir",
+            parent,
+        ];
+        if let Some(framework) = framework {
+            args.extend(["--framework", framework]);
+        }
+        let (code, _, err) = sany(&args);
+        assert_eq!(code, 0, "{err}");
+        let project = dir.join("my-api");
+        let go_mod = fs::read_to_string(project.join("go.mod")).unwrap();
+        assert!(
+            go_mod.contains(module),
+            "{framework:?} {architecture}: {go_mod}"
+        );
+        let text = fs::read_to_string(project.join("sany.yaml")).unwrap();
+        let expected = framework.unwrap_or("gin");
+        assert!(text.contains(&format!("framework: {expected}\n")), "{text}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
+fn the_echo_framework_is_refused_for_the_other_languages() {
+    for language in ["rust", "java"] {
+        let (code, _, err) = sany(&[
+            "validate",
+            "my-api",
+            "--language",
+            language,
+            "--framework",
+            "echo",
+        ]);
+        assert_eq!(code, 2, "{language}");
+        assert!(err.contains("do not form a supported combination"), "{err}");
+    }
+}
+
+#[test]
 fn auth_jwt_with_java_writes_the_auth_migrations() {
     let dir = scratch("auth-java");
     let parent = dir.to_str().unwrap();

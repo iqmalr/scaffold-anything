@@ -1,0 +1,47 @@
+package domain
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func TestNormalizeEmailTrimsAndLowercases(t *testing.T) {
+	if got := NormalizeEmail("  Ann@Example.COM "); got != "ann@example.com" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestValidatedForRegistrationAcceptsAGoodPair(t *testing.T) {
+	got, err := Credentials{Email: " Ann@Example.com ", Password: "correct horse"}.ValidatedForRegistration()
+	if err != nil || got.Email != "ann@example.com" || got.Password != "correct horse" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestValidatedForRegistrationRejectsBadEmails(t *testing.T) {
+	for _, email := range []string{"", "ann", "@example.com", "ann@", "a@b@c", "ann smith@example.com", strings.Repeat("a", EmailMax) + "@x.io"} {
+		t.Run(email, func(t *testing.T) {
+			_, err := Credentials{Email: email, Password: "correct horse"}.ValidatedForRegistration()
+			var validation *ValidationError
+			if !errors.As(err, &validation) {
+				t.Fatalf("want ValidationError, got %v", err)
+			}
+		})
+	}
+}
+
+func TestValidatedForRegistrationChecksPasswordBytes(t *testing.T) {
+	cases := map[string]bool{
+		strings.Repeat("a", PasswordMin-1): false,
+		strings.Repeat("a", PasswordMin):   true,
+		strings.Repeat("a", PasswordMax):   true,
+		strings.Repeat("a", PasswordMax+1): false,
+	}
+	for password, ok := range cases {
+		_, err := Credentials{Email: "ann@example.com", Password: password}.ValidatedForRegistration()
+		if (err == nil) != ok {
+			t.Fatalf("%d bytes: got %v, want ok=%v", len(password), err, ok)
+		}
+	}
+}

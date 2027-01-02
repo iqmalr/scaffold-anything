@@ -1,0 +1,138 @@
+package routes_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+{% if auth != "jwt" %}
+	"{{ project_name }}/models"
+	"{{ project_name }}/routes"
+{% endif %})
+
+func call(t *testing.T, method, uri, body string) (int, map[string]any) {
+	t.Helper()
+{%- if auth == "jwt" %}
+	app := newSignedInApp(t)
+{%- else %}
+	app := routes.SetupRouter(models.NewStore(nil))
+{%- endif %}
+	request := httptest.NewRequest(method, uri, strings.NewReader(body))
+	if body != "" {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	recorder := httptest.NewRecorder()
+	app.ServeHTTP(recorder, request)
+	var decoded map[string]any
+	if recorder.Body.Len() > 0 {
+		if err := json.Unmarshal(recorder.Body.Bytes(), &decoded); err != nil {
+			t.Fatalf("response is not a JSON object: %s", recorder.Body)
+		}
+	}
+	return recorder.Code, decoded
+}
+
+func errorCode(body map[string]any) any {
+	detail, _ := body["error"].(map[string]any)
+	return detail["code"]
+}
+
+func TestHealthIsOk(t *testing.T) {
+	if status, body := call(t, "GET", "/health", ""); status != http.StatusOK || body["status"] != "ok" {
+		t.Fatalf("got %d %v", status, body)
+	}
+}
+
+func TestUnknownRouteIsNotFound(t *testing.T) {
+	status, body := call(t, "GET", "/nope", "")
+	if status != http.StatusNotFound || errorCode(body) != "not_found" {
+		t.Fatalf("got %d %v", status, body)
+	}
+}
+
+func TestWrongMethodIsRefused(t *testing.T) {
+	status, body := call(t, "DELETE", "/health", "")
+	if status != http.StatusMethodNotAllowed || errorCode(body) != "method_not_allowed" {
+		t.Fatalf("got %d %v", status, body)
+	}
+}
+
+func TestCreateRejectsBrokenJSON(t *testing.T) {
+	for _, uri := range []string{"/api/v1/categories", "/api/v1/products"} {
+		status, body := call(t, "POST", uri, `{"name":`)
+		if status != http.StatusBadRequest || errorCode(body) != "invalid_request" {
+			t.Fatalf("%s: got %d %v", uri, status, body)
+		}
+	}
+}
+
+func TestCreateRejectsUnknownFields(t *testing.T) {
+	for _, uri := range []string{"/api/v1/categories", "/api/v1/products"} {
+		status, body := call(t, "POST", uri, `{"name":"pen","colour":"blue"}`)
+		if status != http.StatusBadRequest || errorCode(body) != "invalid_request" {
+			t.Fatalf("%s: got %d %v", uri, status, body)
+		}
+	}
+}
+
+func TestCreateRejectsABlankName(t *testing.T) {
+	for uri, payload := range map[string]string{
+		"/api/v1/categories": `{"name":"  "}`,
+		"/api/v1/products":   `{"category_id":1,"name":"  ","price_cents":1}`,
+	} {
+		status, body := call(t, "POST", uri, payload)
+		if status != http.StatusBadRequest || errorCode(body) != "validation_failed" {
+			t.Fatalf("%s: got %d %v", uri, status, body)
+		}
+	}
+}
+
+func TestCreateProductRejectsABadCategoryOrPrice(t *testing.T) {
+	for _, payload := range []string{
+		`{"name":"pen","price_cents":1}`,
+		`{"category_id":0,"name":"pen","price_cents":1}`,
+		`{"category_id":1,"name":"pen","price_cents":-1}`,
+	} {
+		status, body := call(t, "POST", "/api/v1/products", payload)
+		if status != http.StatusBadRequest || errorCode(body) != "validation_failed" {
+			t.Fatalf("%s: got %d %v", payload, status, body)
+		}
+	}
+}
+
+func TestGetRejectsANonNumericID(t *testing.T) {
+	for _, uri := range []string{"/api/v1/categories/abc", "/api/v1/products/abc"} {
+		status, body := call(t, "GET", uri, "")
+		if status != http.StatusBadRequest || errorCode(body) != "invalid_request" {
+			t.Fatalf("%s: got %d %v", uri, status, body)
+		}
+	}
+}
+
+func TestListRejectsAnOutOfRangeLimit(t *testing.T) {
+	for _, base := range []string{"/api/v1/categories", "/api/v1/products"} {
+		for _, query := range []string{"limit=0", "limit=101", "offset=-1"} {
+			status, body := call(t, "GET", base+"?"+query, "")
+			if status != http.StatusBadRequest || errorCode(body) != "validation_failed" {
+				t.Fatalf("%s?%s: got %d %v", base, query, status, body)
+			}
+		}
+	}
+}
+
+func TestListRejectsANonNumericFilter(t *testing.T) {
+	for _, uri := range []string{"/api/v1/categories?limit=x", "/api/v1/products?limit=x", "/api/v1/products?category_id=x"} {
+		status, body := call(t, "GET", uri, "")
+		if status != http.StatusBadRequest || errorCode(body) != "invalid_request" {
+			t.Fatalf("%s: got %d %v", uri, status, body)
+		}
+	}
+}
+
+func TestReplaceRejectsABlankName(t *testing.T) {
+	status, body := call(t, "PUT", "/api/v1/categories/1", `{"name":""}`)
+	if status != http.StatusBadRequest || errorCode(body) != "validation_failed" {
+		t.Fatalf("got %d %v", status, body)
+	}
+}

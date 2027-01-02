@@ -1,0 +1,114 @@
+package models
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+)
+
+type Product struct {
+	ID          int64   `json:"id"`
+	CategoryID  int64   `json:"category_id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	PriceCents  int64   `json:"price_cents"`
+}
+
+type NewProduct struct {
+	CategoryID  int64   `json:"category_id"`
+	Name        string  `json:"name"`
+	Description *string `json:"description"`
+	PriceCents  int64   `json:"price_cents"`
+}
+
+func (n NewProduct) Validated() (NewProduct, error) {
+	name := strings.TrimSpace(n.Name)
+	if length := utf8.RuneCountInString(name); length < 1 || length > NameMax {
+		return NewProduct{}, &ValidationError{Message: "name must be 1 to 120 characters"}
+	}
+	if n.Description != nil && utf8.RuneCountInString(*n.Description) > DescriptionMax {
+		return NewProduct{}, &ValidationError{Message: "description must be at most 1000 characters"}
+	}
+	if n.CategoryID < 1 {
+		return NewProduct{}, &ValidationError{Message: "category_id must be a positive integer"}
+	}
+	if n.PriceCents < 0 {
+		return NewProduct{}, &ValidationError{Message: "price_cents must not be negative"}
+	}
+	return NewProduct{CategoryID: n.CategoryID, Name: name, Description: n.Description, PriceCents: n.PriceCents}, nil
+}
+
+func scanProduct(row pgx.Row) (Product, error) {
+	var product Product
+	err := row.Scan(&product.ID, &product.CategoryID, &product.Name, &product.Description, &product.PriceCents)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Product{}, ErrProductNotFound
+	}
+	if isViolation(err, pgForeignKeyViolation) {
+		return Product{}, &ValidationError{Message: "category_id does not exist"}
+	}
+	return product, err
+}
+
+const productColumns = "id, category_id, name, description, price_cents"
+
+func (s *Store) CreateProduct(ctx context.Context, input NewProduct) (Product, error) {
+	valid, err := input.Validated()
+	if err != nil {
+		return Product{}, err
+	}
+	return scanProduct(s.pool.QueryRow(ctx,
+		"INSERT INTO products (category_id, name, description, price_cents) VALUES ($1, $2, $3, $4) RETURNING "+productColumns,
+		valid.CategoryID, valid.Name, valid.Description, valid.PriceCents))
+}
+
+func (s *Store) ListProducts(ctx context.Context, categoryID, limit, offset *int64) ([]Product, error) {
+	l, o, err := pageOf(limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.pool.Query(ctx,
+		"SELECT "+productColumns+" FROM products WHERE ($1::bigint IS NULL OR category_id = $1) ORDER BY id LIMIT $2 OFFSET $3",
+		categoryID, l, o)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	products := []Product{}
+	for rows.Next() {
+		product, err := scanProduct(rows)
+		if err != nil {
+			return nil, err
+		}
+		products = append(products, product)
+	}
+	return products, rows.Err()
+}
+
+func (s *Store) GetProduct(ctx context.Context, id int64) (Product, error) {
+	return scanProduct(s.pool.QueryRow(ctx, "SELECT "+productColumns+" FROM products WHERE id = $1", id))
+}
+
+func (s *Store) ReplaceProduct(ctx context.Context, id int64, input NewProduct) (Product, error) {
+	valid, err := input.Validated()
+	if err != nil {
+		return Product{}, err
+	}
+	return scanProduct(s.pool.QueryRow(ctx,
+		"UPDATE products SET category_id = $2, name = $3, description = $4, price_cents = $5 WHERE id = $1 RETURNING "+productColumns,
+		id, valid.CategoryID, valid.Name, valid.Description, valid.PriceCents))
+}
+
+func (s *Store) DeleteProduct(ctx context.Context, id int64) error {
+	tag, err := s.pool.Exec(ctx, "DELETE FROM products WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrProductNotFound
+	}
+	return nil
+}

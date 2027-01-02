@@ -1,0 +1,42 @@
+package security
+
+import (
+	"strings"
+	"testing"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+func TestHashThenMatches(t *testing.T) {
+	hasher := NewBcryptHasher(bcrypt.MinCost)
+	hash, err := hasher.Hash("correct horse")
+	if err != nil || hash == "correct horse" {
+		t.Fatalf("got %q, %v", hash, err)
+	}
+	if !hasher.Matches(hash, "correct horse") {
+		t.Fatal("the right password must match")
+	}
+	if hasher.Matches(hash, "wrong horse") {
+		t.Fatal("a wrong password must not match")
+	}
+}
+
+func TestEachHashUsesAFreshSalt(t *testing.T) {
+	hasher := NewBcryptHasher(bcrypt.MinCost)
+	first, _ := hasher.Hash("correct horse")
+	second, _ := hasher.Hash("correct horse")
+	if first == second {
+		t.Fatal("two hashes of one password must differ")
+	}
+}
+
+func TestMatchesRefusesAGarbageHashAndATooLongPassword(t *testing.T) {
+	hasher := NewBcryptHasher(bcrypt.MinCost)
+	if hasher.Matches("not a hash", "correct horse") {
+		t.Fatal("a garbage hash must not match")
+	}
+	hash, _ := hasher.Hash(strings.Repeat("a", maxPasswordBytes))
+	if hasher.Matches(hash, strings.Repeat("a", maxPasswordBytes+1)) {
+		t.Fatal("a password over 72 bytes must not match")
+	}
+}

@@ -1,0 +1,93 @@
+package delivery
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/internal/domain"
+)
+
+type errorBody struct {
+	Error errorDetail `json:"error"`
+}
+
+type errorDetail struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type apiError struct {
+	status  int
+	code    string
+	message string
+}
+
+func (e *apiError) Error() string {
+	return e.message
+}
+
+func newError(status int, code, message string) *apiError {
+	return &apiError{status: status, code: code, message: message}
+}
+
+func invalidRequest(message string) error {
+	return newError(http.StatusBadRequest, "invalid_request", message)
+}
+
+func handleError(c *echo.Context, err error) {
+	if response, unwrapErr := echo.UnwrapResponse(c.Response()); unwrapErr == nil && response.Committed {
+		return
+	}
+	var api *apiError
+	var coded interface{ StatusCode() int }
+	switch {
+	case errors.As(err, &api):
+	case errors.As(err, &coded):
+		api = statusError(coded.StatusCode())
+	default:
+		slog.Error("internal error", "error", err)
+		api = newError(http.StatusInternalServerError, "internal", "internal server error")
+	}
+	if api.code == "unauthorized" {
+		c.Response().Header().Set("WWW-Authenticate", "Bearer")
+	}
+	if err := c.JSON(api.status, errorBody{Error: errorDetail{Code: api.code, Message: api.message}}); err != nil {
+		slog.Error("writing the error response failed", "error", err)
+	}
+}
+
+func statusError(status int) *apiError {
+	switch status {
+	case http.StatusNotFound:
+		return &apiError{status, "not_found", "route not found"}
+	case http.StatusMethodNotAllowed:
+		return &apiError{status, "method_not_allowed", "method not allowed"}
+	case http.StatusRequestEntityTooLarge:
+		return &apiError{status, "invalid_request", "request body is too large"}
+	case http.StatusBadRequest, http.StatusUnsupportedMediaType:
+		return &apiError{http.StatusBadRequest, "invalid_request", "invalid request"}
+	default:
+		slog.Error("unexpected http error", "status", status)
+		return &apiError{http.StatusInternalServerError, "internal", "internal server error"}
+	}
+}
+
+func domainError(err error) error {
+	var validation *domain.ValidationError
+	switch {
+	case errors.As(err, &validation):
+		return newError(http.StatusBadRequest, "validation_failed", validation.Message)
+	case errors.Is(err, domain.ErrCategoryNotFound):
+		return newError(http.StatusNotFound, "not_found", "category not found")
+	case errors.Is(err, domain.ErrProductNotFound):
+		return newError(http.StatusNotFound, "not_found", "product not found")
+	case errors.Is(err, domain.ErrCategoryNameTaken), errors.Is(err, domain.ErrCategoryInUse):
+		return newError(http.StatusConflict, "conflict", err.Error())
+	default:
+		slog.Error("internal error", "error", err)
+		return newError(http.StatusInternalServerError, "internal", "internal server error")
+	}
+}

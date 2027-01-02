@@ -1,0 +1,183 @@
+package delivery
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/internal/domain"
+)
+
+func decodeJSON[T any](c *echo.Context) (T, error) {
+	decoder := json.NewDecoder(c.Request().Body)
+	decoder.DisallowUnknownFields()
+	var body T
+	if err := decoder.Decode(&body); err != nil {
+		return body, invalidRequest("invalid JSON body: " + err.Error())
+	}
+	return body, nil
+}
+
+func pathID(c *echo.Context) (int64, error) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		return 0, invalidRequest("id must be a 64-bit integer")
+	}
+	return id, nil
+}
+
+func optionalInt(c *echo.Context, name string) (*int64, error) {
+	values, present := c.QueryParams()[name]
+	if !present {
+		return nil, nil
+	}
+	raw := ""
+	if len(values) > 0 {
+		raw = values[0]
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return nil, invalidRequest(name + " must be an integer")
+	}
+	return &value, nil
+}
+
+func (h *handlers) createCategory(c *echo.Context) error {
+	input, err := decodeJSON[domain.NewCategory](c)
+	if err != nil {
+		return err
+	}
+	created, err := h.categories.Create(c.Request().Context(), input)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusCreated, created)
+}
+
+func (h *handlers) listCategories(c *echo.Context) error {
+	limit, err := optionalInt(c, "limit")
+	if err != nil {
+		return err
+	}
+	offset, err := optionalInt(c, "offset")
+	if err != nil {
+		return err
+	}
+	categories, err := h.categories.List(c.Request().Context(), limit, offset)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, categories)
+}
+
+func (h *handlers) getCategory(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	category, err := h.categories.Get(c.Request().Context(), id)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, category)
+}
+
+func (h *handlers) replaceCategory(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	input, err := decodeJSON[domain.NewCategory](c)
+	if err != nil {
+		return err
+	}
+	replaced, err := h.categories.Replace(c.Request().Context(), id, input)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, replaced)
+}
+
+func (h *handlers) removeCategory(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.categories.Delete(c.Request().Context(), id); err != nil {
+		return domainError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
+func (h *handlers) createProduct(c *echo.Context) error {
+	input, err := decodeJSON[domain.NewProduct](c)
+	if err != nil {
+		return err
+	}
+	created, err := h.products.Create(c.Request().Context(), input)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusCreated, created)
+}
+
+func (h *handlers) listProducts(c *echo.Context) error {
+	categoryID, err := optionalInt(c, "category_id")
+	if err != nil {
+		return err
+	}
+	limit, err := optionalInt(c, "limit")
+	if err != nil {
+		return err
+	}
+	offset, err := optionalInt(c, "offset")
+	if err != nil {
+		return err
+	}
+	products, err := h.products.List(c.Request().Context(), categoryID, limit, offset)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, products)
+}
+
+func (h *handlers) getProduct(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	product, err := h.products.Get(c.Request().Context(), id)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, product)
+}
+
+func (h *handlers) replaceProduct(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	input, err := decodeJSON[domain.NewProduct](c)
+	if err != nil {
+		return err
+	}
+	replaced, err := h.products.Replace(c.Request().Context(), id, input)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, replaced)
+}
+
+func (h *handlers) removeProduct(c *echo.Context) error {
+	id, err := pathID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.products.Delete(c.Request().Context(), id); err != nil {
+		return domainError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}

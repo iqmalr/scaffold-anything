@@ -1,0 +1,79 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"{{ project_name }}/internal/domain"
+)
+
+const productColumns = "id, category_id, name, description, price_cents"
+
+type ProductRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewProductRepository(pool *pgxpool.Pool) *ProductRepository {
+	return &ProductRepository{pool: pool}
+}
+
+func scanProduct(row pgx.Row) (domain.Product, error) {
+	var product domain.Product
+	err := row.Scan(&product.ID, &product.CategoryID, &product.Name, &product.Description, &product.PriceCents)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Product{}, domain.ErrProductNotFound
+	}
+	if isViolation(err, pgForeignKeyViolation) {
+		return domain.Product{}, &domain.ValidationError{Message: "category_id does not exist"}
+	}
+	return product, err
+}
+
+func (r *ProductRepository) Create(ctx context.Context, product domain.NewProduct) (domain.Product, error) {
+	return scanProduct(r.pool.QueryRow(ctx,
+		"INSERT INTO products (category_id, name, description, price_cents) VALUES ($1, $2, $3, $4) RETURNING "+productColumns,
+		product.CategoryID, product.Name, product.Description, product.PriceCents))
+}
+
+func (r *ProductRepository) List(ctx context.Context, categoryID *int64, limit, offset int64) ([]domain.Product, error) {
+	rows, err := r.pool.Query(ctx,
+		"SELECT "+productColumns+" FROM products WHERE ($1::bigint IS NULL OR category_id = $1) ORDER BY id LIMIT $2 OFFSET $3",
+		categoryID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	products := []domain.Product{}
+	for rows.Next() {
+		product, err := scanProduct(rows)
+		if err != nil {
+			return nil, err
+		}
+		products = append(products, product)
+	}
+	return products, rows.Err()
+}
+
+func (r *ProductRepository) Get(ctx context.Context, id int64) (domain.Product, error) {
+	return scanProduct(r.pool.QueryRow(ctx, "SELECT "+productColumns+" FROM products WHERE id = $1", id))
+}
+
+func (r *ProductRepository) Replace(ctx context.Context, id int64, product domain.NewProduct) (domain.Product, error) {
+	return scanProduct(r.pool.QueryRow(ctx,
+		"UPDATE products SET category_id = $2, name = $3, description = $4, price_cents = $5 WHERE id = $1 RETURNING "+productColumns,
+		id, product.CategoryID, product.Name, product.Description, product.PriceCents))
+}
+
+func (r *ProductRepository) Delete(ctx context.Context, id int64) error {
+	tag, err := r.pool.Exec(ctx, "DELETE FROM products WHERE id = $1", id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return domain.ErrProductNotFound
+	}
+	return nil
+}

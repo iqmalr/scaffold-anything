@@ -1,0 +1,20 @@
+package delivery
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+)
+
+func (h *handlers) health(c *echo.Context) error {
+	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *handlers) ready(c *echo.Context) error {
+	if err := h.readiness.Check(c.Request().Context()); err != nil {
+		slog.Error("readiness check failed", "error", err)
+		return newError(http.StatusServiceUnavailable, "unavailable", "service is not ready")
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}

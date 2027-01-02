@@ -1,0 +1,50 @@
+package routes
+
+import (
+	"github.com/labstack/echo/v5"
+	echomiddleware "github.com/labstack/echo/v5/middleware"
+
+	"{{ project_name }}/controllers"
+{%- if auth == "jwt" %}
+	"{{ project_name }}/middleware"
+{%- endif %}
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+{% if auth == "jwt" %}func SetupRouter(store *models.Store, auth *models.AuthService, tokens middleware.TokenVerifier) *echo.Echo {
+{% else %}func SetupRouter(store *models.Store) *echo.Echo {
+{% endif %}	health := controllers.NewHealthController(store)
+	items := controllers.NewItemController(store)
+{%- if auth == "jwt" %}
+	authentication := controllers.NewAuthController(auth)
+{%- endif %}
+
+	router := echo.New()
+	router.HTTPErrorHandler = utils.HandleError
+	router.Use(echomiddleware.Recover())
+
+{%- if auth == "jwt" %}
+	guard := []echo.MiddlewareFunc{middleware.RequireToken(tokens)}
+{%- else %}
+	var guard []echo.MiddlewareFunc
+{%- endif %}
+	router.GET("/health", health.Health)
+	router.GET("/ready", health.Ready)
+{%- if auth == "jwt" %}
+	authGroup := router.Group("/api/v1/auth")
+	authGroup.POST("/register", authentication.Register)
+	authGroup.POST("/login", authentication.Login)
+	authGroup.POST("/refresh", authentication.Refresh)
+	authGroup.POST("/logout", authentication.Logout)
+{%- endif %}
+	group := router.Group("/api/v1/items")
+	group.GET("", items.List, guard...)
+	group.POST("", items.Create, guard...)
+{%- if example == "crud" %}
+	group.GET("/:id", items.Get, guard...)
+	group.PUT("/:id", items.Replace, guard...)
+	group.DELETE("/:id", items.Remove, guard...)
+{%- endif %}
+	return router
+}

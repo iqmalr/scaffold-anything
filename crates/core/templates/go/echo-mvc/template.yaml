@@ -1,0 +1,112 @@
+id: go/echo-mvc
+version: 0.1.0
+schema_version: "1"
+language_min_version: "1.25"
+files:
+  - path: .dockerignore
+    when: "'docker' in delivery"
+  - path: .env.example
+  - path: .gitattributes
+  - path: .gitignore
+  - path: Dockerfile
+    when: "'docker' in delivery"
+  - path: compose.yaml
+    when: "'compose' in delivery"
+  - path: README.md
+  - path: config/config.go
+  - path: config/config_test.go
+  - path: config/database.go
+  - path: config/jwt.go
+    when: auth == "jwt"
+  - path: config/jwt_test.go
+    when: auth == "jwt"
+  - path: controllers/auth_controller.go
+    when: auth == "jwt"
+  - path: controllers/catalog_requests.go
+    when: example == "catalog"
+  - path: controllers/category_controller.go
+    when: example == "catalog"
+  - path: controllers/errors.go
+    when: example != "catalog"
+  - path: controllers/errors.go
+    source: controllers/catalog_errors.go
+    when: example == "catalog"
+  - path: controllers/health_controller.go
+  - path: controllers/item_controller.go
+    when: example != "catalog"
+  - path: controllers/product_controller.go
+    when: example == "catalog"
+  - path: go.mod
+  - path: go.sum
+  - path: main.go
+  - path: middleware/auth_middleware.go
+    when: auth == "jwt"
+  - path: migrations/0001_create_catalog.sql
+    when: example == "catalog"
+  - path: migrations/0001_create_items.sql
+    when: example != "catalog"
+  - path: migrations/0002_create_users.sql
+    when: auth == "jwt"
+  - path: migrations/0003_create_refresh_tokens.sql
+    when: auth == "jwt"
+  - path: migrations/embed.go
+  - path: models/auth.go
+    when: auth == "jwt"
+  - path: models/auth_service.go
+    when: auth == "jwt"
+  - path: models/auth_service_test.go
+    when: auth == "jwt"
+  - path: models/catalog_test.go
+    when: example == "catalog"
+  - path: models/category.go
+    when: example == "catalog"
+  - path: models/item.go
+    when: example != "catalog"
+  - path: models/item_test.go
+    when: example != "catalog"
+  - path: models/product.go
+    when: example == "catalog"
+  - path: models/memory_auth_test_support.go
+    when: auth == "jwt"
+  - path: models/refresh_token_store.go
+    when: auth == "jwt"
+  - path: models/store.go
+    when: example == "catalog"
+  - path: models/user.go
+    when: auth == "jwt"
+  - path: models/user_store.go
+    when: auth == "jwt"
+  - path: models/user_test.go
+    when: auth == "jwt"
+  - path: routes/auth_routes_test.go
+    when: auth == "jwt"
+  - path: routes/routes.go
+    when: example != "catalog"
+  - path: routes/routes.go
+    source: routes/catalog_routes.go
+    when: example == "catalog"
+  - path: routes/routes_test.go
+    when: example != "catalog"
+  - path: routes/routes_test.go
+    source: routes/catalog_routes_test.go
+    when: example == "catalog"
+  - path: tests/architecture_test.go
+  - path: tests/auth_api_test.go
+    when: auth == "jwt"
+  - path: tests/catalog_api_test.go
+    when: example == "catalog"
+  - path: tests/items_api_test.go
+    when: example != "catalog"
+  - path: utils/response.go
+  - path: utils/bcrypt.go
+    when: auth == "jwt"
+  - path: utils/bcrypt_test.go
+    when: auth == "jwt"
+  - path: utils/jwt.go
+    when: auth == "jwt"
+  - path: utils/jwt_test.go
+    when: auth == "jwt"
+  - path: utils/refresh_tokens.go
+    when: auth == "jwt"
+  - path: utils/refresh_tokens_test.go
+    when: auth == "jwt"

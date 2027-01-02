@@ -1,0 +1,31 @@
+package controllers
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+type HealthController struct {
+	store *models.Store
+}
+
+func NewHealthController(store *models.Store) *HealthController {
+	return &HealthController{store: store}
+}
+
+func (h *HealthController) Health(c *echo.Context) error {
+	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *HealthController) Ready(c *echo.Context) error {
+	if err := h.store.Check(c.Request().Context()); err != nil {
+		slog.Error("readiness check failed", "error", err)
+		return utils.NewError(http.StatusServiceUnavailable, "unavailable", "service is not ready")
+	}
+	return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+}

@@ -1,0 +1,18 @@
+package domain
+
+import "errors"
+
+var (
+	ErrCategoryNotFound  = errors.New("category not found")
+	ErrProductNotFound   = errors.New("product not found")
+	ErrCategoryNameTaken = errors.New("a category with this name already exists")
+	ErrCategoryInUse     = errors.New("the category still has products")
+)
+
+type ValidationError struct {
+	Message string
+}
+
+func (e *ValidationError) Error() string {
+	return e.Message
+}

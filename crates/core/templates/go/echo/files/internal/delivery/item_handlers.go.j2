@@ -1,0 +1,127 @@
+package delivery
+
+import (
+	"encoding/json"
+	"net/http"
+{% if example == "crud" %}	"strconv"
+{% endif %}
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/internal/domain"
+)
+
+func decodeItem(c *echo.Context) (domain.NewItem, error) {
+	decoder := json.NewDecoder(c.Request().Body)
+	decoder.DisallowUnknownFields()
+	var item domain.NewItem
+	if err := decoder.Decode(&item); err != nil {
+		return domain.NewItem{}, invalidRequest("invalid JSON body: " + err.Error())
+	}
+	return item, nil
+}
+
+{%- if example == "crud" %}
+
+func itemID(c *echo.Context) (int64, error) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		return 0, invalidRequest("id must be a 64-bit integer")
+	}
+	return id, nil
+}
+
+func optionalInt(c *echo.Context, name string) (*int64, error) {
+	values, present := c.QueryParams()[name]
+	if !present {
+		return nil, nil
+	}
+	raw := ""
+	if len(values) > 0 {
+		raw = values[0]
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return nil, invalidRequest(name + " must be an integer")
+	}
+	return &value, nil
+}
+{%- endif %}
+
+func (h *handlers) create(c *echo.Context) error {
+	item, err := decodeItem(c)
+	if err != nil {
+		return err
+	}
+	created, err := h.items.Create(c.Request().Context(), item)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusCreated, created)
+}
+
+{%- if example == "crud" %}
+
+func (h *handlers) list(c *echo.Context) error {
+	limit, err := optionalInt(c, "limit")
+	if err != nil {
+		return err
+	}
+	offset, err := optionalInt(c, "offset")
+	if err != nil {
+		return err
+	}
+	items, err := h.items.List(c.Request().Context(), limit, offset)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, items)
+}
+
+func (h *handlers) get(c *echo.Context) error {
+	id, err := itemID(c)
+	if err != nil {
+		return err
+	}
+	item, err := h.items.Get(c.Request().Context(), id)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, item)
+}
+
+func (h *handlers) replace(c *echo.Context) error {
+	id, err := itemID(c)
+	if err != nil {
+		return err
+	}
+	item, err := decodeItem(c)
+	if err != nil {
+		return err
+	}
+	replaced, err := h.items.Replace(c.Request().Context(), id, item)
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, replaced)
+}
+
+func (h *handlers) remove(c *echo.Context) error {
+	id, err := itemID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.items.Delete(c.Request().Context(), id); err != nil {
+		return domainError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+{%- else %}
+
+func (h *handlers) list(c *echo.Context) error {
+	items, err := h.items.List(c.Request().Context())
+	if err != nil {
+		return domainError(err)
+	}
+	return c.JSON(http.StatusOK, items)
+}
+{%- endif %}

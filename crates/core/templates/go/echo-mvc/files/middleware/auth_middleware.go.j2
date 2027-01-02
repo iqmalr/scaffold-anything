@@ -1,0 +1,31 @@
+package middleware
+
+import (
+	"log/slog"
+	"strings"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/utils"
+)
+
+type TokenVerifier interface {
+	Verify(token string) (userID int64, err error)
+}
+
+func RequireToken(verifier TokenVerifier) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			scheme, token, found := strings.Cut(c.Request().Header.Get("Authorization"), " ")
+			token = strings.TrimSpace(token)
+			if !found || !strings.EqualFold(scheme, "Bearer") || token == "" {
+				return utils.Unauthorized()
+			}
+			if _, err := verifier.Verify(token); err != nil {
+				slog.Debug("token rejected", "error", err)
+				return utils.Unauthorized()
+			}
+			return next(c)
+		}
+	}
+}

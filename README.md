@@ -40,7 +40,8 @@ In a terminal, `sany create` asks one question per option and prints the equival
 Useful flags for `create` and `validate`:
 
 - `--config FILE`: read a YAML or JSON configuration. Flags override it.
-- `--language go`: generate the Go and Gin project. The default is `rust`. Choosing Go selects Gin and pgx.
+- `--language go`: generate the Go project. The default is `rust`. Choosing Go selects Gin and pgx.
+- `--framework echo`: Echo instead of Gin for Go. `gin` is the default Go framework, and `--framework echo` alone selects Go. The endpoints and the error body are the same.
 - `--language-version 1.94`: for Rust, pin the toolchain in `rust-toolchain.toml`. For Go, set the `go` directive in `go.mod` (for example `1.26`). The default is `latest`, which writes no toolchain file for Rust and uses the minimum, Go 1.25, as the `go` directive.
 - `--example crud`: write the full items resource (create, list with paging, get, replace, delete). The default, `minimal`, writes the connector and a thin example: `POST /api/v1/items` and `GET /api/v1/items`.
 - `--example catalog`: write categories and products instead of items. A product belongs to a category (`category_id`, `price_cents`), both have create, list with paging, get, replace and delete, and `GET /api/v1/products` takes `category_id`. A duplicate category name, or deleting a category that still has products, gives `409`. With `--auth jwt` every catalog route needs a token.
@@ -78,7 +79,7 @@ If an answer is invalid, the files stay at the last valid state and are marked s
 
 ## Supported today
 
-Seventy-two combinations, all PostgreSQL, REST, single service. The architecture is `clean` (the default) or `mvc`. Each language comes with the `minimal`, `crud` and `catalog` examples. Both architectures come with JWT auth:
+Eighty-four combinations, all PostgreSQL, REST, single service. The architecture is `clean` (the default) or `mvc`. Each language comes with the `minimal`, `crud` and `catalog` examples. Both architectures come with JWT auth:
 
 | Id | Language | Framework | Data access | Example | Auth |
 |---|---|---|---|---|---|
@@ -102,6 +103,8 @@ Seventy-two combinations, all PostgreSQL, REST, single service. The architecture
 | `rust-axum-postgres-sqlx-<clean\|mvc>-catalog-jwt` (2) | Rust 1.94+ | Axum | SQLx | catalog | jwt |
 | `go-gin-postgres-pgx-<clean\|mvc>-catalog` (2) | Go 1.25+ | Gin | pgx | catalog | none |
 | `go-gin-postgres-pgx-<clean\|mvc>-catalog-jwt` (2) | Go 1.25+ | Gin | pgx | catalog | jwt |
+| `go-echo-postgres-pgx-<clean\|mvc>-<minimal\|crud\|catalog>` (6) | Go 1.25+ | Echo | pgx | minimal, crud or catalog | none |
+| `go-echo-postgres-pgx-<clean\|mvc>-<minimal\|crud\|catalog>-jwt` (6) | Go 1.25+ | Echo | pgx | minimal, crud or catalog | jwt |
 | `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-<clean\|mvc>-catalog` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | catalog | none |
 | `java-spring-boot-postgres-<jdbc\|jpa>-<maven\|gradle>-<clean\|mvc>-catalog-jwt` (8) | Java 21+ | Spring Boot 4.2 | JDBC or JPA | catalog | jwt |
 
@@ -141,7 +144,7 @@ done
 
 `SKILL.md` is only an index. The steps live in the other files, and Claude reads each one when it reaches that step. When the request names no language the skill asks up to three questions (language, example, auth). With Docker and the user's permission it also runs the database and HTTP checks, including the JWT flow, and removes the containers it started.
 
-The skill refuses what the registry does not support (another language, MySQL, Kubernetes) and asks instead of substituting. `integrations/claude-code/requests.json` holds fifty-one written requests with the expected combination or refusal. `cargo test` checks them against the registry, so a registry change that breaks one fails the build.
+The skill refuses what the registry does not support (another language, MySQL, Kubernetes) and asks instead of substituting. `integrations/claude-code/requests.json` holds fifty-four written requests with the expected combination or refusal. `cargo test` checks them against the registry, so a registry change that breaks one fails the build.
 
 ## Planned
 
@@ -155,7 +158,7 @@ DATABASE_URL=postgres://... scripts/check-project.sh <generated-dir>
 DATABASE_URL=postgres://... scripts/e2e/run.sh <server-binary> <rust|go|java> [minimal|crud] [none|jwt]
 ```
 
-`crates/core` has no disk, network or clock access, so it also builds for `wasm32-unknown-unknown`. CI runs the workspace job on Ubuntu and Windows, then generates twenty-six projects with `sany create` and runs `scripts/check-project.sh` on each against PostgreSQL 17. They cover Rust, Go and Java, the `minimal`, `crud` and `catalog` examples, `clean` and `mvc`, with and without JWT. Rust and Go also run on the minimum toolchain (Rust 1.94, Go 1.25), and Java on JDK 21 and 25 with Maven and Gradle, JDBC and JPA. It also checks that the same configuration gives identical files. `scripts/e2e/run.sh` is not run in CI. The workflow runs again every Monday.
+`crates/core` has no disk, network or clock access, so it also builds for `wasm32-unknown-unknown`. CI runs the workspace job on Ubuntu and Windows, then generates twenty-nine projects with `sany create` and runs `scripts/check-project.sh` on each against PostgreSQL 17. They cover Rust, Go and Java, the `minimal`, `crud` and `catalog` examples, `clean` and `mvc`, with and without JWT. Rust and Go also run on the minimum toolchain (Rust 1.94, Go 1.25), and Java on JDK 21 and 25 with Maven and Gradle, JDBC and JPA. It also checks that the same configuration gives identical files. `scripts/e2e/run.sh` is not run in CI. The workflow runs again every Monday.
 
 ## License
 

@@ -1,0 +1,43 @@
+package models
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const uniqueViolation = "23505"
+
+type UserStore struct {
+	pool *pgxpool.Pool
+}
+
+func NewUserStore(pool *pgxpool.Pool) *UserStore {
+	return &UserStore{pool: pool}
+}
+
+func (s *UserStore) Create(ctx context.Context, email, passwordHash string) (User, error) {
+	var user User
+	err := s.pool.QueryRow(ctx,
+		"INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email",
+		email, passwordHash).Scan(&user.ID, &user.Email)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation {
+		return User{}, ErrEmailTaken
+	}
+	return user, err
+}
+
+func (s *UserStore) FindByEmail(ctx context.Context, email string) (Account, error) {
+	var account Account
+	err := s.pool.QueryRow(ctx,
+		"SELECT id, email, password_hash FROM users WHERE email = $1", email,
+	).Scan(&account.User.ID, &account.User.Email, &account.PasswordHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Account{}, ErrUserNotFound
+	}
+	return account, err
+}

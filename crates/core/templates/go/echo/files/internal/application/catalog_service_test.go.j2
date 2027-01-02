@@ -1,0 +1,128 @@
+package application_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"{{ project_name }}/internal/application"
+	"{{ project_name }}/internal/domain"
+	"{{ project_name }}/internal/testsupport"
+)
+
+func categories() *application.CategoryService {
+	return application.NewCategoryService(&testsupport.MemoryCategories{})
+}
+
+func products() *application.ProductService {
+	return application.NewProductService(&testsupport.MemoryProducts{})
+}
+
+func ptr(v int64) *int64 {
+	return &v
+}
+
+func TestCreateCategoryTrimsTheNameAndRefusesADuplicate(t *testing.T) {
+	ctx := context.Background()
+	svc := categories()
+	created, err := svc.Create(ctx, domain.NewCategory{Name: " tools "})
+	if err != nil || created.Name != "tools" {
+		t.Fatalf("got %+v, %v", created, err)
+	}
+	if _, err := svc.Create(ctx, domain.NewCategory{Name: "tools"}); !errors.Is(err, domain.ErrCategoryNameTaken) {
+		t.Fatalf("want ErrCategoryNameTaken, got %v", err)
+	}
+}
+
+func TestCreateCategoryRejectsABlankName(t *testing.T) {
+	_, err := categories().Create(context.Background(), domain.NewCategory{Name: "  "})
+	var validation *domain.ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("want ValidationError, got %v", err)
+	}
+}
+
+func TestCategoryGetReplaceAndDelete(t *testing.T) {
+	ctx := context.Background()
+	svc := categories()
+	created, _ := svc.Create(ctx, domain.NewCategory{Name: "tools"})
+	if got, err := svc.Get(ctx, created.ID); err != nil || got.Name != "tools" {
+		t.Fatalf("get: %+v, %v", got, err)
+	}
+	if got, err := svc.Replace(ctx, created.ID, domain.NewCategory{Name: "hardware"}); err != nil || got.Name != "hardware" {
+		t.Fatalf("replace: %+v, %v", got, err)
+	}
+	if err := svc.Delete(ctx, created.ID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := svc.Get(ctx, created.ID); !errors.Is(err, domain.ErrCategoryNotFound) {
+		t.Fatalf("want ErrCategoryNotFound, got %v", err)
+	}
+}
+
+func TestCreateProductValidatesBeforeStoring(t *testing.T) {
+	ctx := context.Background()
+	svc := products()
+	for _, input := range []domain.NewProduct{
+		{CategoryID: 1, Name: " ", PriceCents: 1},
+		{CategoryID: 0, Name: "pen", PriceCents: 1},
+		{CategoryID: 1, Name: "pen", PriceCents: -1},
+	} {
+		var validation *domain.ValidationError
+		if _, err := svc.Create(ctx, input); !errors.As(err, &validation) {
+			t.Fatalf("%+v: want ValidationError, got %v", input, err)
+		}
+	}
+	list, err := svc.List(ctx, nil, nil, nil)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("nothing must be stored: %v, %v", list, err)
+	}
+}
+
+func TestListProductsFiltersByCategoryAndPages(t *testing.T) {
+	ctx := context.Background()
+	svc := products()
+	for _, input := range []domain.NewProduct{
+		{CategoryID: 1, Name: "a", PriceCents: 1},
+		{CategoryID: 2, Name: "b", PriceCents: 1},
+		{CategoryID: 1, Name: "c", PriceCents: 1},
+	} {
+		if _, err := svc.Create(ctx, input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if list, _ := svc.List(ctx, ptr(1), nil, nil); len(list) != 2 {
+		t.Fatalf("category 1: %v", list)
+	}
+	if list, _ := svc.List(ctx, nil, ptr(1), ptr(1)); len(list) != 1 || list[0].Name != "b" {
+		t.Fatalf("second page of one: %v", list)
+	}
+}
+
+func TestListRejectsAnOutOfRangePage(t *testing.T) {
+	for _, limit := range []int64{0, application.MaxLimit + 1} {
+		var validation *domain.ValidationError
+		if _, err := categories().List(context.Background(), ptr(limit), nil); !errors.As(err, &validation) {
+			t.Fatalf("limit %d: want ValidationError, got %v", limit, err)
+		}
+	}
+	var validation *domain.ValidationError
+	if _, err := products().List(context.Background(), nil, nil, ptr(-1)); !errors.As(err, &validation) {
+		t.Fatalf("offset -1: want ValidationError, got %v", err)
+	}
+}
+
+func TestProductGetReplaceAndDelete(t *testing.T) {
+	ctx := context.Background()
+	svc := products()
+	created, _ := svc.Create(ctx, domain.NewProduct{CategoryID: 1, Name: "pen", PriceCents: 250})
+	if got, err := svc.Replace(ctx, created.ID, domain.NewProduct{CategoryID: 1, Name: "ink", PriceCents: 300}); err != nil || got.Name != "ink" {
+		t.Fatalf("replace: %+v, %v", got, err)
+	}
+	if err := svc.Delete(ctx, created.ID); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if err := svc.Delete(ctx, created.ID); !errors.Is(err, domain.ErrProductNotFound) {
+		t.Fatalf("second delete: want ErrProductNotFound, got %v", err)
+	}
+}

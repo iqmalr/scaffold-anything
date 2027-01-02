@@ -1,0 +1,117 @@
+package controllers
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/labstack/echo/v5"
+
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+const maxAuthBodyBytes = 1 << 16
+
+type AuthController struct {
+	auth *models.AuthService
+}
+
+func NewAuthController(auth *models.AuthService) *AuthController {
+	return &AuthController{auth: auth}
+}
+
+type tokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int64  `json:"expires_in"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+type refreshRequest struct {
+	RefreshToken string `json:"refresh_token"`
+}
+
+func decodeBody(c *echo.Context, destination any) error {
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, maxAuthBodyBytes)
+	decoder := json.NewDecoder(c.Request().Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			return utils.NewError(http.StatusRequestEntityTooLarge, "invalid_request", "request body is too large")
+		}
+		return utils.InvalidRequest("invalid JSON body: " + err.Error())
+	}
+	return nil
+}
+
+func authError(err error) error {
+	switch {
+	case errors.Is(err, models.ErrEmailTaken):
+		return utils.NewError(http.StatusConflict, "email_taken", "email is already registered")
+	case errors.Is(err, models.ErrInvalidCredentials):
+		return utils.NewError(http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
+	case errors.Is(err, models.ErrUnauthorized):
+		return utils.Unauthorized()
+	default:
+		return modelError(err)
+	}
+}
+
+func respondSession(c *echo.Context, session models.Session) error {
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.JSON(http.StatusOK, tokenResponse{
+		AccessToken:  session.AccessToken,
+		TokenType:    "Bearer",
+		ExpiresIn:    int64(session.ExpiresIn.Seconds()),
+		RefreshToken: session.RefreshToken,
+	})
+}
+
+func (h *AuthController) Register(c *echo.Context) error {
+	var credentials models.Credentials
+	if err := decodeBody(c, &credentials); err != nil {
+		return err
+	}
+	user, err := h.auth.Register(c.Request().Context(), credentials)
+	if err != nil {
+		return authError(err)
+	}
+	return c.JSON(http.StatusCreated, user)
+}
+
+func (h *AuthController) Login(c *echo.Context) error {
+	var credentials models.Credentials
+	if err := decodeBody(c, &credentials); err != nil {
+		return err
+	}
+	session, err := h.auth.Login(c.Request().Context(), credentials)
+	if err != nil {
+		return authError(err)
+	}
+	return respondSession(c, session)
+}
+
+func (h *AuthController) Refresh(c *echo.Context) error {
+	var request refreshRequest
+	if err := decodeBody(c, &request); err != nil {
+		return err
+	}
+	session, err := h.auth.Refresh(c.Request().Context(), request.RefreshToken)
+	if err != nil {
+		return authError(err)
+	}
+	return respondSession(c, session)
+}
+
+func (h *AuthController) Logout(c *echo.Context) error {
+	var request refreshRequest
+	if err := decodeBody(c, &request); err != nil {
+		return err
+	}
+	if err := h.auth.Logout(c.Request().Context(), request.RefreshToken); err != nil {
+		return authError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
