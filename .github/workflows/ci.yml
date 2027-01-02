@@ -90,6 +90,9 @@ jobs:
           "$sany" create ci-go-mvc-catalog --yes --language go --architecture mvc --example catalog --dir "$RUNNER_TEMP"
           "$sany" create ci-java-jpa-gradle-catalog --yes --language java --build-tool gradle --data-access jpa --example catalog --dir "$RUNNER_TEMP"
           "$sany" create ci-java-mvc-catalog-jwt --yes --language java --architecture mvc --example catalog --auth jwt --dir "$RUNNER_TEMP"
+          "$sany" create ci-go-echo-crud-jwt --yes --language go --framework echo --auth jwt --example crud --dir "$RUNNER_TEMP"
+          "$sany" create ci-go-echo-mvc --yes --language go --framework echo --architecture mvc --dir "$RUNNER_TEMP"
+          "$sany" create ci-go-echo-mvc-catalog-jwt --yes --language go --framework echo --architecture mvc --auth jwt --example catalog --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/again"
           "$sany" create ci-java-sample --yes --language java --dir "$RUNNER_TEMP/again"
           "$sany" create ci-java-jpa-gradle-crud --yes --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP/again"
@@ -178,6 +181,9 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_mvc_catalog_check'
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_jpa_catalog_check'
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_mvc_catalog_jwt_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_echo_crud_jwt_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_echo_mvc_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_echo_mvc_catalog_jwt_check'
       - name: Verify the Java project on the newest LTS
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_check
@@ -248,6 +254,18 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_mvc_catalog_jwt_check
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-mvc-catalog-jwt"
+      - name: Verify the Go project with the Echo framework, JWT and the crud example
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/go_echo_crud_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-go-echo-crud-jwt"
+      - name: Verify the Go project with the Echo framework and the mvc architecture
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/go_echo_mvc_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-go-echo-mvc"
+      - name: Verify the Go project with the Echo framework, the mvc architecture, JWT and the catalog example
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/go_echo_mvc_catalog_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-go-echo-mvc-catalog-jwt"
 
   docker-delivery:
     runs-on: ubuntu-latest
@@ -287,6 +305,8 @@ jobs:
             args: --language go --example catalog
           - name: java-mvc-jwt-catalog
             args: --language java --architecture mvc --auth jwt --example catalog
+          - name: go-echo-mvc-jwt-crud
+            args: --language go --framework echo --architecture mvc --auth jwt --example crud
     steps:
       - uses: actions/checkout@v4
       - run: cargo build -q -p sany
