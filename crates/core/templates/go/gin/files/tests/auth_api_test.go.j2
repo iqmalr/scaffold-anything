@@ -1,3 +1,4 @@
+{%- set resource = "categories" if example == "catalog" else "items" -%}
 //go:build integration
 
 package tests
@@ -31,7 +32,12 @@ func (b bearerTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newAuthApp(t *testing.T, pool *pgxpool.Pool) http.Handler {
 	t.Helper()
+{%- if example == "catalog" %}
+	categories := postgres.NewCategoryRepository(pool)
+	products := postgres.NewProductRepository(pool)
+{%- else %}
 	items := postgres.NewItemRepository(pool)
+{%- endif %}
 	tokens := security.NewJWTTokens([]byte(testSecret), time.Hour)
 	auth, err := application.NewAuthService(application.AuthDependencies{
 		Users:         postgres.NewUserRepository(pool),
@@ -45,10 +51,18 @@ func newAuthApp(t *testing.T, pool *pgxpool.Pool) http.Handler {
 		t.Fatal(err)
 	}
 	return delivery.NewRouter(delivery.Dependencies{
+{%- if example == "catalog" %}
+		Categories: application.NewCategoryService(categories),
+		Products:   application.NewProductService(products),
+		Readiness:  categories,
+		Auth:       auth,
+		Tokens:     tokens,
+{%- else %}
 		Items:     application.NewItemService(items),
 		Readiness: items,
 		Auth:      auth,
 		Tokens:    tokens,
+{%- endif %}
 	})
 }
 
@@ -73,7 +87,7 @@ func TestAuthFlowAgainstPostgres(t *testing.T) {
 	pool := temporaryDatabase(t)
 	app := newAuthApp(t, pool)
 
-	if status, _ := call(t, app, "GET", "/api/v1/items", ""); status != http.StatusUnauthorized {
+	if status, _ := call(t, app, "GET", "/api/v1/{{ resource }}", ""); status != http.StatusUnauthorized {
 		t.Fatalf("items without a token: got %d", status)
 	}
 	if status, body := call(t, app, "POST", "/api/v1/auth/register", credentials("Ann@Example.com")); status != http.StatusCreated {
@@ -94,10 +108,10 @@ func TestAuthFlowAgainstPostgres(t *testing.T) {
 		t.Fatalf("login: got %d %v", status, session)
 	}
 	signedIn := bearerTransport{next: app, token: session["access_token"].(string)}
-	if status, body := call(t, signedIn, "POST", "/api/v1/items", `{"name":"pen"}`); status != http.StatusCreated {
+	if status, body := call(t, signedIn, "POST", "/api/v1/{{ resource }}", `{"name":"pen"}`); status != http.StatusCreated {
 		t.Fatalf("create with a token: got %d %v", status, body)
 	}
-	if status, _ := call(t, signedIn, "GET", "/api/v1/items", ""); status != http.StatusOK {
+	if status, _ := call(t, signedIn, "GET", "/api/v1/{{ resource }}", ""); status != http.StatusOK {
 		t.Fatalf("list with a token: got %d", status)
 	}
 }

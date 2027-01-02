@@ -1,8 +1,11 @@
 package {{ package_name }}.config;
 
 {% if auth == "jwt" %}import {{ package_name }}.application.AuthService;
-{% endif %}import {{ package_name }}.application.ItemService;
-import {{ package_name }}.domain.ItemRepository;
+{% endif %}{% if example == "catalog" %}import {{ package_name }}.application.CategoryService;
+import {{ package_name }}.application.ProductService;
+import {{ package_name }}.domain.CategoryRepository;
+import {{ package_name }}.domain.ProductRepository;{% else %}import {{ package_name }}.application.ItemService;
+import {{ package_name }}.domain.ItemRepository;{% endif %}
 {%- if auth == "jwt" %}
 import {{ package_name }}.domain.RefreshTokenStore;
 import {{ package_name }}.domain.UserRepository;
@@ -28,11 +31,24 @@ public class AppConfig {
         .password(url.password())
         .build();
   }
+{%- if example == "catalog" %}
+
+  @Bean
+  CategoryService categoryService(CategoryRepository repository) {
+    return new CategoryService(repository);
+  }
+
+  @Bean
+  ProductService productService(ProductRepository repository) {
+    return new ProductService(repository);
+  }
+{%- else %}
 
   @Bean
   ItemService itemService(ItemRepository repository) {
     return new ItemService(repository);
   }
+{%- endif %}
 {%- if auth == "jwt" %}
 
   @Bean

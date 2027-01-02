@@ -1,5 +1,5 @@
 id: rust/axum-mvc
-version: 0.2.0
+version: 0.3.0
 schema_version: "1"
 language_min_version: "1.94"
 files:
@@ -15,7 +15,10 @@ files:
   - path: Cargo.lock
   - path: Cargo.toml
   - path: README.md
+  - path: migrations/0001_create_catalog.sql
+    when: example == "catalog"
   - path: migrations/0001_create_items.sql
+    when: example != "catalog"
   - path: migrations/0002_create_users.sql
     when: auth == "jwt"
   - path: migrations/0003_create_refresh_tokens.sql
@@ -25,18 +28,26 @@ files:
   - path: src/config.rs
   - path: src/controllers/auth_controller.rs
     when: auth == "jwt"
+  - path: src/controllers/category_controller.rs
+    when: example == "catalog"
   - path: src/controllers/error.rs
   - path: src/controllers/health_controller.rs
   - path: src/controllers/item_controller.rs
+    when: example != "catalog"
   - path: src/controllers/mod.rs
+  - path: src/controllers/product_controller.rs
+    when: example == "catalog"
   - path: src/lib.rs
   - path: src/main.rs
   - path: src/middleware.rs
     when: auth == "jwt"
   - path: src/models/auth.rs
     when: auth == "jwt"
+  - path: src/models/catalog.rs
+    when: example == "catalog"
   - path: src/models/error.rs
   - path: src/models/item.rs
+    when: example != "catalog"
   - path: src/models/memory_auth.rs
     when: auth == "jwt"
   - path: src/models/mod.rs
@@ -60,5 +71,12 @@ files:
     when: auth == "jwt"
   - path: tests/auth_service.rs
     when: auth == "jwt"
+  - path: tests/catalog_api.rs
+    when: example == "catalog"
   - path: tests/items_api.rs
+    when: example != "catalog"
   - path: tests/routes_api.rs
+    when: example != "catalog"
+  - path: tests/routes_api.rs
+    source: tests/catalog_routes_api.rs
+    when: example == "catalog"

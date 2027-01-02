@@ -1,3 +1,4 @@
+{%- set resource = "categories" if example == "catalog" else "items" -%}
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use {{ crate_name }}::models::auth::AuthDependencies;
 use {{ crate_name }}::models::auth::AuthService;
 use {{ crate_name }}::models::auth::RefreshTokenStorage;
 use {{ crate_name }}::models::auth::UserStorage;
-use {{ crate_name }}::models::item::Store;
+use {{ crate_name }}::models::{{ "catalog" if example == "catalog" else "item" }}::Store;
 use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
 use {{ crate_name }}::models::user_store::UserStore;
 use {{ crate_name }}::routes::router;
@@ -132,16 +133,16 @@ async fn register_login_and_the_protected_routes_against_postgres(pool: PgPool) 
         assert_eq!(body["error"]["code"], "invalid_credentials");
     }
 
-    let (status, _) = call(&app, "GET", "/api/v1/items", None, None).await;
+    let (status, _) = call(&app, "GET", "/api/v1/{{ resource }}", None, None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     let session = login(&app, "ann@example.com", "password1").await;
     let bearer = format!("Bearer {}", session["access_token"].as_str().unwrap());
-    let (status, body) = call(&app, "GET", "/api/v1/items", None, Some(&bearer)).await;
+    let (status, body) = call(&app, "GET", "/api/v1/{{ resource }}", None, Some(&bearer)).await;
     assert_eq!((status, body), (StatusCode::OK, json!([])));
 
     let tampered = format!("{bearer}x");
-    let (status, _) = call(&app, "GET", "/api/v1/items", None, Some(&tampered)).await;
+    let (status, _) = call(&app, "GET", "/api/v1/{{ resource }}", None, Some(&tampered)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
 

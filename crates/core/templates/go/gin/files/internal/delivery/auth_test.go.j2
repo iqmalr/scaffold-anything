@@ -1,3 +1,4 @@
+{%- set resource = "categories" if example == "catalog" else "items" -%}
 package delivery_test
 
 import (
@@ -39,10 +40,18 @@ func newHarness(ready error, accessTTL time.Duration) harness {
 	return harness{
 		tokens: tokens,
 		handler: delivery.NewRouter(delivery.Dependencies{
+{%- if example == "catalog" %}
+			Categories: application.NewCategoryService(&testsupport.MemoryCategories{}),
+			Products:   application.NewProductService(&testsupport.MemoryProducts{}),
+			Readiness:  readiness{err: ready},
+			Auth:       auth,
+			Tokens:     tokens,
+{%- else %}
 			Items:     application.NewItemService(&testsupport.MemoryRepository{}),
 			Readiness: readiness{err: ready},
 			Auth:      auth,
 			Tokens:    tokens,
+{%- endif %}
 		}),
 	}
 }
@@ -187,7 +196,7 @@ func TestItemRoutesNeedAValidToken(t *testing.T) {
 			if tc.header != "" {
 				headers = []string{"Authorization", tc.header}
 			}
-			response, body := send(t, h.handler, "GET", "/api/v1/items", "", headers...)
+			response, body := send(t, h.handler, "GET", "/api/v1/{{ resource }}", "", headers...)
 			if response.Code != tc.status {
 				t.Fatalf("got %d %v, want %d", response.Code, body, tc.status)
 			}
@@ -201,9 +210,16 @@ func TestItemRoutesNeedAValidToken(t *testing.T) {
 func TestEveryItemRouteIsProtected(t *testing.T) {
 	app := newHarness(nil, time.Hour).handler
 	for _, route := range [][2]string{
+{%- if example == "catalog" %}
+		{"POST", "/api/v1/categories"}, {"GET", "/api/v1/categories"},
+		{"GET", "/api/v1/categories/1"}, {"PUT", "/api/v1/categories/1"}, {"DELETE", "/api/v1/categories/1"},
+		{"POST", "/api/v1/products"}, {"GET", "/api/v1/products"},
+		{"GET", "/api/v1/products/1"}, {"PUT", "/api/v1/products/1"}, {"DELETE", "/api/v1/products/1"},
+{%- else %}
 		{"POST", "/api/v1/items"}, {"GET", "/api/v1/items"},
 {%- if example == "crud" %}
 		{"GET", "/api/v1/items/1"}, {"PUT", "/api/v1/items/1"}, {"DELETE", "/api/v1/items/1"},
+{%- endif %}
 {%- endif %}
 	} {
 		if response, _ := send(t, app, route[0], route[1], `{"name":"pen"}`); response.Code != http.StatusUnauthorized {

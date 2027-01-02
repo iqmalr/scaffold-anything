@@ -74,11 +74,34 @@ impl From<DomainError> for ApiError {
                 code: "validation_failed",
                 message,
             },
+{%- if example == "catalog" %}
+            DomainError::CategoryNotFound => Self {
+                status: StatusCode::NOT_FOUND,
+                code: "not_found",
+                message: "category not found".into(),
+            },
+            DomainError::ProductNotFound => Self {
+                status: StatusCode::NOT_FOUND,
+                code: "not_found",
+                message: "product not found".into(),
+            },
+            DomainError::CategoryNameTaken => Self {
+                status: StatusCode::CONFLICT,
+                code: "conflict",
+                message: "a category with this name already exists".into(),
+            },
+            DomainError::CategoryInUse => Self {
+                status: StatusCode::CONFLICT,
+                code: "conflict",
+                message: "the category still has products".into(),
+            },
+{%- else %}
             DomainError::NotFound => Self {
                 status: StatusCode::NOT_FOUND,
                 code: "not_found",
                 message: "item not found".into(),
             },
+{%- endif %}
 {%- if auth == "jwt" %}
             DomainError::EmailTaken => Self {
                 status: StatusCode::CONFLICT,
@@ -133,7 +156,7 @@ impl From<QueryRejection> for ApiError {
         Self {
             status: StatusCode::BAD_REQUEST,
             code: "invalid_request",
-            message: "limit and offset must be integers".into(),
+            message: "{{ "limit, offset and category_id" if example == "catalog" else "limit and offset" }} must be integers".into(),
         }
     }
 }

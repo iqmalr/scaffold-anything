@@ -85,7 +85,20 @@ DATABASE_URL=postgres://... ./mvnw -Pintegration test       # tests against Post
 |---|---|
 | `GET /health` | `200`, the process is up |
 | `GET /ready` | `200` if the database answers, otherwise `503` |
+{%- if example == "catalog" %}
+| `POST /api/v1/categories` | `201` with the new category, `409` if the name exists |
+| `GET /api/v1/categories?limit=20&offset=0` | list, `limit` 1 to 100 |
+| `GET /api/v1/categories/{id}` | the category, or `404` |
+| `PUT /api/v1/categories/{id}` | replaces `name`, `409` if the name exists |
+| `DELETE /api/v1/categories/{id}` | `204`, `404`, or `409` while products use it |
+| `POST /api/v1/products` | `201` with the new product, `400` if `category_id` does not exist |
+| `GET /api/v1/products?category_id=1&limit=20&offset=0` | list, optionally of one category |
+| `GET /api/v1/products/{id}` | the product, or `404` |
+| `PUT /api/v1/products/{id}` | replaces `category_id`, `name`, `description` and `price_cents` |
+| `DELETE /api/v1/products/{id}` | `204`, or `404` |
+{%- else %}
 | `POST /api/v1/items` | `201` with the new item |
+{%- endif %}
 {%- if example == "crud" %}
 | `GET /api/v1/items?limit=20&offset=0` | list, `limit` 1 to 100 |
 | `GET /api/v1/items/{id}` | the item, or `404` |
@@ -102,13 +115,23 @@ DATABASE_URL=postgres://... ./mvnw -Pintegration test       # tests against Post
 {%- endif %}
 
 ```bash
+{%- if example == "catalog" %}
+curl -X POST localhost:3000/api/v1/categories \
+  -H 'content-type: application/json' \
+  -d '{"name":"tools"}'
+
+curl -X POST localhost:3000/api/v1/products \
+  -H 'content-type: application/json' \
+  -d '{"category_id":1,"name":"pen","description":"blue","price_cents":250}'
+{%- else %}
 curl -X POST localhost:3000/api/v1/items \
   -H 'content-type: application/json' \
   -d '{"name":"pen","description":"blue"}'
+{%- endif %}
 ```
 
-Errors always look like `{"error":{"code":"not_found","message":"item not found"}}`.
-{%- if example != "crud" %}
+Errors always look like `{"error":{"code":"not_found","message":"{{ "product" if example == "catalog" else "item" }} not found"}}`.
+{%- if example == "minimal" %}
 
 This is the minimal example: a connector plus one resource with `POST` and a list. Routes with an `{id}` answer `404`. For `GET`, `PUT`, `DELETE` and paging, generate with `sany create --example crud`.
 {%- endif %}
@@ -116,7 +139,7 @@ This is the minimal example: a connector plus one resource with `POST` and a lis
 
 ## Authentication
 
-Every `/api/v1/items` route needs `Authorization: Bearer <access token>`. `/health`, `/ready` and the auth routes are public.
+Every {% if example == "catalog" %}`/api/v1/categories` and `/api/v1/products`{% else %}`/api/v1/items`{% endif %} route needs `Authorization: Bearer <access token>`. `/health`, `/ready` and the auth routes are public.
 
 ```bash
 curl -X POST localhost:3000/api/v1/auth/register \
@@ -127,7 +150,7 @@ curl -X POST localhost:3000/api/v1/auth/login \
   -H 'content-type: application/json' \
   -d '{"email":"ann@example.com","password":"correct horse"}'
 
-curl localhost:3000/api/v1/items -H "Authorization: Bearer $ACCESS_TOKEN"
+curl localhost:3000/api/v1/{{ "categories" if example == "catalog" else "items" }} -H "Authorization: Bearer $ACCESS_TOKEN"
 
 curl -X POST localhost:3000/api/v1/auth/refresh \
   -H 'content-type: application/json' \
@@ -147,7 +170,7 @@ Not included, add them before you go to production:
 
 - Rate limiting or lockout. Login and register can be tried without limit, and each try costs a bcrypt hash. Put a limiter in front of the service.
 - Cleanup of expired rows in `refresh_tokens`. Delete rows where `expires_at` is in the past on a schedule.
-- Roles, and item ownership. Every signed-in user sees every item.
+- Roles, and {{ "catalog" if example == "catalog" else "item" }} ownership. Every signed-in user sees every {{ "category and product" if example == "catalog" else "item" }}.
 - Email verification and password reset.
 - Revoking an access token before it expires. Keep `JWT_TTL` short.
 - Rotating `JWT_SECRET`. Changing it signs every user out.

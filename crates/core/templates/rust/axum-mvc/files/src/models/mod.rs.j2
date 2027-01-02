@@ -1,7 +1,8 @@
 {% if auth == "jwt" %}pub mod auth;
+{% endif %}{% if example == "catalog" %}pub mod catalog;
 {% endif %}pub mod error;
-pub mod item;
-{% if auth == "jwt" %}pub mod memory_auth;
+{% if example != "catalog" %}pub mod item;
+{% endif %}{% if auth == "jwt" %}pub mod memory_auth;
 pub mod refresh_token_store;
 pub mod user_store;
 {% endif %}

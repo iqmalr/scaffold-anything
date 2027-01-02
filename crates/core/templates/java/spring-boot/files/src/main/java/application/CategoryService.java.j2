@@ -1,0 +1,42 @@
+package {{ package_name }}.application;
+
+import {{ package_name }}.domain.Category;
+import {{ package_name }}.domain.CategoryRepository;
+import {{ package_name }}.domain.NewCategory;
+import {{ package_name }}.domain.NotFoundException;
+import java.util.List;
+
+public class CategoryService {
+  private static final String MISSING = "category not found";
+
+  private final CategoryRepository repository;
+
+  public CategoryService(CategoryRepository repository) {
+    this.repository = repository;
+  }
+
+  public Category create(NewCategory category) {
+    return repository.create(category.validated());
+  }
+
+  public List<Category> list(Long limit, Long offset) {
+    var paging = Paging.of(limit, offset);
+    return repository.list(paging.limit(), paging.offset());
+  }
+
+  public Category get(long id) {
+    return repository.get(id).orElseThrow(() -> new NotFoundException(MISSING));
+  }
+
+  public Category replace(long id, NewCategory category) {
+    return repository
+        .replace(id, category.validated())
+        .orElseThrow(() -> new NotFoundException(MISSING));
+  }
+
+  public void delete(long id) {
+    if (!repository.delete(id)) {
+      throw new NotFoundException(MISSING);
+    }
+  }
+}

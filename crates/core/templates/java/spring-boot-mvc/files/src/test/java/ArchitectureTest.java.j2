@@ -54,7 +54,7 @@ class ArchitectureTest {
               "org.springframework..",
               ROOT + ".repository..",
               ROOT + ".entity..",
-              {% if auth == "jwt" %}ROOT + ".exception..",
+              {% if auth == "jwt" or example == "catalog" %}ROOT + ".exception..",
               {% endif %}ROOT + ".model..");
 
   @ArchTest

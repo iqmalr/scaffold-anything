@@ -1,0 +1,45 @@
+package {{ package_name }}.service.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import {{ package_name }}.exception.ConflictException;
+import {{ package_name }}.exception.NotFoundException;
+import {{ package_name }}.exception.ValidationException;
+import {{ package_name }}.model.request.CategoryRequest;
+import {{ package_name }}.model.request.ProductRequest;
+import {{ package_name }}.testsupport.InMemoryCatalog;
+import org.junit.jupiter.api.Test;
+
+class CategoryServiceImplTest {
+  private final InMemoryCatalog catalog = new InMemoryCatalog();
+  private final CategoryServiceImpl service = new CategoryServiceImpl(catalog.categories);
+
+  @Test
+  void storesOnlyValidCategoriesWithUniqueNames() {
+    assertThrows(ValidationException.class, () -> service.create(new CategoryRequest("")));
+    assertEquals("tools", service.create(new CategoryRequest(" tools ")).name());
+    assertThrows(ConflictException.class, () -> service.create(new CategoryRequest("tools")));
+    assertEquals(1, service.list(null, null).size());
+  }
+
+  @Test
+  void checksPagingAndMissingCategories() {
+    assertThrows(ValidationException.class, () -> service.list(0L, null));
+    assertThrows(ValidationException.class, () -> service.list(101L, null));
+    assertThrows(ValidationException.class, () -> service.list(null, -1L));
+    assertThrows(NotFoundException.class, () -> service.get(9));
+    assertThrows(NotFoundException.class, () -> service.replace(9, new CategoryRequest("tools")));
+    assertThrows(NotFoundException.class, () -> service.delete(9));
+  }
+
+  @Test
+  void refusesToDeleteACategoryThatStillHasProducts() {
+    var category = service.create(new CategoryRequest("tools"));
+    var products = new ProductServiceImpl(catalog.products);
+    var product = products.create(new ProductRequest(category.id(), "pen", null, 250L));
+    assertThrows(ConflictException.class, () -> service.delete(category.id()));
+    products.delete(product.id());
+    service.delete(category.id());
+  }
+}

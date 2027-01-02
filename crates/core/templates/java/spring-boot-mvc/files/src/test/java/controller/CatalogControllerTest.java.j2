@@ -1,0 +1,189 @@
+package {{ package_name }}.controller;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+{% if auth == "jwt" %}import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+{% endif %}import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+{% if auth == "jwt" %}import {{ package_name }}.config.WebConfig;
+import {{ package_name }}.security.JwtTokens;
+{% endif %}import {{ package_name }}.service.CategoryService;
+import {{ package_name }}.service.ProductService;
+import {{ package_name }}.service.impl.CategoryServiceImpl;
+import {{ package_name }}.service.impl.ProductServiceImpl;
+import {{ package_name }}.testsupport.InMemoryCatalog;
+{% if auth == "jwt" %}import java.time.Duration;
+{% endif %}import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+@WebMvcTest({CategoryController.class, ProductController.class})
+@Import({% if auth == "jwt" %}{{ "{" }}CatalogControllerTest.Wiring.class, WebConfig.class{{ "}" }}{% else %}CatalogControllerTest.Wiring.class{% endif %})
+class CatalogControllerTest {
+  @TestConfiguration
+  static class Wiring {
+    @Bean
+    InMemoryCatalog catalog() {
+      return new InMemoryCatalog();
+    }
+
+    @Bean
+    CategoryService categoryService(InMemoryCatalog catalog) {
+      return new CategoryServiceImpl(catalog.categories);
+    }
+
+    @Bean
+    ProductService productService(InMemoryCatalog catalog) {
+      return new ProductServiceImpl(catalog.products);
+    }
+{%- if auth == "jwt" %}
+
+    @Bean
+    JwtTokens jwtTokens() {
+      return TOKENS;
+    }
+{%- endif %}
+  }
+
+{% if auth == "jwt" %}  private static final JwtTokens TOKENS =
+      new JwtTokens("test-secret-0123456789-abcdefghijklmnop".getBytes(), Duration.ofMinutes(15));
+
+{% endif %}  @Autowired private MockMvc mvc;
+  @Autowired private InMemoryCatalog catalog;
+
+  @BeforeEach
+  void emptyTheCatalog() {
+    catalog.clear();
+  }
+
+  @Test
+  void createsReadsAndDeletesACategoryAndAProduct() throws Exception {
+    mvc.perform(send(post("/api/v1/categories"), "{\"name\":\"tools\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.name").value("tools"));
+    mvc.perform(
+            send(
+                post("/api/v1/products"),
+                "{\"category_id\":1,\"name\":\"pen\",\"price_cents\":250}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.category_id").value(1))
+        .andExpect(jsonPath("$.price_cents").value(250));
+    mvc.perform(auth(get("/api/v1/products?category_id=1")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].name").value("pen"));
+    mvc.perform(auth(get("/api/v1/products?category_id=99")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isEmpty());
+    mvc.perform(
+            send(
+                put("/api/v1/products/1"),
+                "{\"category_id\":1,\"name\":\"ink\",\"price_cents\":300}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.name").value("ink"));
+    mvc.perform(auth(delete("/api/v1/categories/1")))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error.code").value("conflict"));
+    mvc.perform(auth(delete("/api/v1/products/1"))).andExpect(status().isNoContent());
+    mvc.perform(auth(get("/api/v1/products/1")))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error.message").value("product not found"));
+    mvc.perform(auth(delete("/api/v1/categories/1"))).andExpect(status().isNoContent());
+    mvc.perform(auth(get("/api/v1/categories/1")))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error.message").value("category not found"));
+  }
+
+  @Test
+  void reportsADuplicateCategoryName() throws Exception {
+    mvc.perform(send(post("/api/v1/categories"), "{\"name\":\"tools\"}"))
+        .andExpect(status().isCreated());
+    mvc.perform(send(post("/api/v1/categories"), "{\"name\":\"tools\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error.code").value("conflict"));
+  }
+
+  @Test
+  void reportsBadInput() throws Exception {
+    mvc.perform(send(post("/api/v1/categories"), "{\"name\":\"\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    for (var body :
+        new String[] {
+          "{\"category_id\":99,\"name\":\"pen\"}",
+          "{\"name\":\"pen\"}",
+          "{\"category_id\":1,\"name\":\"pen\",\"price_cents\":-1}"
+        }) {
+      mvc.perform(send(post("/api/v1/products"), body))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("validation_failed"));
+    }
+    for (var body : new String[] {"{\"name\":\"a\",\"extra\":1}", "{\"name\":1}", "nope", ""}) {
+      mvc.perform(send(post("/api/v1/categories"), body))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.error.code").value("invalid_request"));
+    }
+    mvc.perform(auth(get("/api/v1/products?category_id=abc")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error.code").value("invalid_request"));
+  }
+
+  @Test
+  void answersUnknownRoutesAndMethodsWithTheErrorBody() throws Exception {
+    mvc.perform(get("/nope"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error.code").value("not_found"));
+    mvc.perform(auth(patch("/api/v1/categories")))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(jsonPath("$.error.code").value("method_not_allowed"));
+  }
+{%- if auth == "jwt" %}
+
+  @Test
+  void rejectsCatalogRequestsWithoutAValidToken() throws Exception {
+    for (var path : new String[] {"/api/v1/categories", "/api/v1/products"}) {
+      for (var header : new String[] {null, "", "Bearer", "Bearer ", "Basic abc", "Bearer nope"}) {
+        var request = get(path);
+        if (header != null) {
+          request.header("Authorization", header);
+        }
+        mvc.perform(request)
+            .andExpect(status().isUnauthorized())
+            .andExpect(header().string("WWW-Authenticate", "Bearer"))
+            .andExpect(jsonPath("$.error.code").value("unauthorized"));
+      }
+      mvc.perform(get(path).header("Authorization", "bearer " + TOKENS.issue(1).token()))
+          .andExpect(status().isOk());
+    }
+  }
+
+  @Test
+  void answersUnknownRoutesBeforeCheckingTheToken() throws Exception {
+    mvc.perform(get("/api/v1/categories/1/extra")).andExpect(status().isNotFound());
+  }
+
+  private static MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request) {
+    return request.header("Authorization", "Bearer " + TOKENS.issue(1).token());
+  }
+{%- else %}
+
+  private static MockHttpServletRequestBuilder auth(MockHttpServletRequestBuilder request) {
+    return request;
+  }
+{%- endif %}
+
+  private static MockHttpServletRequestBuilder send(
+      MockHttpServletRequestBuilder request, String body) {
+    return auth(request).contentType(MediaType.APPLICATION_JSON).content(body);
+  }
+}

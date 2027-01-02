@@ -1,0 +1,127 @@
+use async_trait::async_trait;
+use sqlx::PgPool;
+
+use crate::domain::catalog::{NewProduct, Product};
+use crate::domain::catalog_repository::ProductRepository;
+use crate::domain::error::DomainError;
+
+pub struct PostgresProductRepository {
+    pool: PgPool,
+}
+
+impl PostgresProductRepository {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct ProductRow {
+    id: i64,
+    category_id: i64,
+    name: String,
+    description: Option<String>,
+    price_cents: i64,
+}
+
+impl From<ProductRow> for Product {
+    fn from(row: ProductRow) -> Self {
+        Product {
+            id: row.id,
+            category_id: row.category_id,
+            name: row.name,
+            description: row.description,
+            price_cents: row.price_cents,
+        }
+    }
+}
+
+fn internal(e: sqlx::Error) -> DomainError {
+    DomainError::Internal(e.to_string())
+}
+
+fn write_error(e: sqlx::Error) -> DomainError {
+    if e.as_database_error()
+        .is_some_and(|d| d.is_foreign_key_violation())
+    {
+        DomainError::Validation("category_id does not exist".into())
+    } else {
+        internal(e)
+    }
+}
+
+#[async_trait]
+impl ProductRepository for PostgresProductRepository {
+    async fn create(&self, product: NewProduct) -> Result<Product, DomainError> {
+        sqlx::query_as::<_, ProductRow>(
+            "INSERT INTO products (category_id, name, description, price_cents) VALUES ($1, $2, $3, $4) RETURNING id, category_id, name, description, price_cents",
+        )
+        .bind(product.category_id)
+        .bind(product.name)
+        .bind(product.description)
+        .bind(product.price_cents)
+        .fetch_one(&self.pool)
+        .await
+        .map(Into::into)
+        .map_err(write_error)
+    }
+
+    async fn list(
+        &self,
+        category_id: Option<i64>,
+        limit: i64,
+        offset: i64,
+    ) -> Result<Vec<Product>, DomainError> {
+        sqlx::query_as::<_, ProductRow>(
+            "SELECT id, category_id, name, description, price_cents FROM products WHERE ($1::bigint IS NULL OR category_id = $1) ORDER BY id LIMIT $2 OFFSET $3",
+        )
+        .bind(category_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map(|rows| rows.into_iter().map(Into::into).collect())
+        .map_err(internal)
+    }
+
+    async fn get(&self, id: i64) -> Result<Product, DomainError> {
+        sqlx::query_as::<_, ProductRow>(
+            "SELECT id, category_id, name, description, price_cents FROM products WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(internal)?
+        .map(Into::into)
+        .ok_or(DomainError::ProductNotFound)
+    }
+
+    async fn replace(&self, id: i64, product: NewProduct) -> Result<Product, DomainError> {
+        sqlx::query_as::<_, ProductRow>(
+            "UPDATE products SET category_id = $2, name = $3, description = $4, price_cents = $5 WHERE id = $1 RETURNING id, category_id, name, description, price_cents",
+        )
+        .bind(id)
+        .bind(product.category_id)
+        .bind(product.name)
+        .bind(product.description)
+        .bind(product.price_cents)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(write_error)?
+        .map(Into::into)
+        .ok_or(DomainError::ProductNotFound)
+    }
+
+    async fn delete(&self, id: i64) -> Result<(), DomainError> {
+        let result = sqlx::query("DELETE FROM products WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(internal)?;
+        if result.rows_affected() == 0 {
+            Err(DomainError::ProductNotFound)
+        } else {
+            Ok(())
+        }
+    }
+}

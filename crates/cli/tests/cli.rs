@@ -389,6 +389,92 @@ fn auth_jwt_with_the_mvc_architecture_writes_the_auth_files() {
 }
 
 #[test]
+fn the_catalog_example_writes_categories_and_products() {
+    for (language, architecture, files, migration) in [
+        (
+            "go",
+            "clean",
+            [
+                "internal/infrastructure/postgres/category_repository.go",
+                "internal/infrastructure/postgres/product_repository.go",
+            ],
+            "migrations/0001_create_catalog.sql",
+        ),
+        (
+            "go",
+            "mvc",
+            ["models/category.go", "models/product.go"],
+            "migrations/0001_create_catalog.sql",
+        ),
+        (
+            "rust",
+            "clean",
+            [
+                "src/infrastructure/postgres_category_repository.rs",
+                "src/infrastructure/postgres_product_repository.rs",
+            ],
+            "migrations/0001_create_catalog.sql",
+        ),
+        (
+            "rust",
+            "mvc",
+            [
+                "src/controllers/category_controller.rs",
+                "src/controllers/product_controller.rs",
+            ],
+            "migrations/0001_create_catalog.sql",
+        ),
+        (
+            "java",
+            "clean",
+            [
+                "src/main/java/com/example/myapi/infrastructure/persistence/JdbcCategoryRepository.java",
+                "src/main/java/com/example/myapi/delivery/ProductController.java",
+            ],
+            "src/main/resources/db/migration/V1__create_catalog.sql",
+        ),
+        (
+            "java",
+            "mvc",
+            [
+                "src/main/java/com/example/myapi/controller/CategoryController.java",
+                "src/main/java/com/example/myapi/repository/JdbcProductRepository.java",
+            ],
+            "src/main/resources/db/migration/V1__create_catalog.sql",
+        ),
+    ] {
+        let dir = scratch(&format!("catalog-{language}-{architecture}"));
+        let parent = dir.to_str().unwrap();
+        let args = [
+            "create",
+            "my-api",
+            "--language",
+            language,
+            "--architecture",
+            architecture,
+            "--example",
+            "catalog",
+            "--dir",
+            parent,
+        ];
+        let (code, _, err) = sany(&args);
+        assert_eq!(code, 0, "{err}");
+        let project = dir.join("my-api");
+        let text = fs::read_to_string(project.join("sany.yaml")).unwrap();
+        assert!(text.contains("\nexample: catalog\n"), "{text}");
+        for file in files {
+            assert!(
+                project.join(file).is_file(),
+                "{language} {architecture}: {file}"
+            );
+        }
+        assert!(project.join(migration).is_file());
+        assert!(!project.join(migration.replace("catalog", "items")).exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
 fn auth_jwt_with_java_writes_the_auth_migrations() {
     let dir = scratch("auth-java");
     let parent = dir.to_str().unwrap();

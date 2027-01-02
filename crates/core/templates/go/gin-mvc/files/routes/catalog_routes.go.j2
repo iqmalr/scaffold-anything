@@ -1,0 +1,62 @@
+package routes
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/controllers"
+{%- if auth == "jwt" %}
+	"{{ project_name }}/middleware"
+{%- endif %}
+	"{{ project_name }}/models"
+	"{{ project_name }}/utils"
+)
+
+{% if auth == "jwt" %}func SetupRouter(store *models.Store, auth *models.AuthService, tokens middleware.TokenVerifier) *gin.Engine {
+{% else %}func SetupRouter(store *models.Store) *gin.Engine {
+{% endif %}	gin.SetMode(gin.ReleaseMode)
+	health := controllers.NewHealthController(store)
+	categories := controllers.NewCategoryController(store)
+	products := controllers.NewProductController(store)
+{%- if auth == "jwt" %}
+	authentication := controllers.NewAuthController(auth)
+{%- endif %}
+
+	router := gin.New()
+	router.HandleMethodNotAllowed = true
+	router.Use(gin.Recovery())
+	router.NoRoute(func(c *gin.Context) {
+		utils.RespondError(c, http.StatusNotFound, "not_found", "route not found")
+	})
+	router.NoMethod(func(c *gin.Context) {
+		utils.RespondError(c, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+	})
+
+	router.GET("/health", health.Health)
+	router.GET("/ready", health.Ready)
+{%- if auth == "jwt" %}
+	authGroup := router.Group("/api/v1/auth")
+	authGroup.POST("/register", authentication.Register)
+	authGroup.POST("/login", authentication.Login)
+	authGroup.POST("/refresh", authentication.Refresh)
+	authGroup.POST("/logout", authentication.Logout)
+{%- endif %}
+	categoryGroup := router.Group("/api/v1/categories")
+	productGroup := router.Group("/api/v1/products")
+{%- if auth == "jwt" %}
+	categoryGroup.Use(middleware.RequireToken(tokens))
+	productGroup.Use(middleware.RequireToken(tokens))
+{%- endif %}
+	categoryGroup.GET("", categories.List)
+	categoryGroup.POST("", categories.Create)
+	categoryGroup.GET("/:id", categories.Get)
+	categoryGroup.PUT("/:id", categories.Replace)
+	categoryGroup.DELETE("/:id", categories.Remove)
+	productGroup.GET("", products.List)
+	productGroup.POST("", products.Create)
+	productGroup.GET("/:id", products.Get)
+	productGroup.PUT("/:id", products.Replace)
+	productGroup.DELETE("/:id", products.Remove)
+	return router
+}

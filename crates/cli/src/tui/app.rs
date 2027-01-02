@@ -1191,6 +1191,51 @@ mod tests {
     }
 
     #[test]
+    fn every_language_offers_the_catalog_example_for_both_architectures_and_the_command_gives_the_same_files()
+     {
+        for (language, architecture) in [
+            ("rust", "clean"),
+            ("rust", "mvc"),
+            ("go", "clean"),
+            ("go", "mvc"),
+            ("java", "clean"),
+            ("java", "mvc"),
+        ] {
+            let mut app = App::new(
+                State::new(&RawConfig {
+                    architecture: Some(architecture.into()),
+                    stack: Some(sany_core::RawStack {
+                        language: Some(language.into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                PathBuf::from("."),
+            );
+            focus_on(&mut app, "example");
+            press(&mut app, KeyCode::Right);
+            let ready = app.state.preview.ready.as_ref().unwrap();
+            assert!(
+                app.state.preview.issues.is_empty(),
+                "{language} {architecture}"
+            );
+            assert!(
+                ready.command.contains("--example catalog"),
+                "{language} {architecture}: {}",
+                ready.command
+            );
+            assert!(
+                ready
+                    .files
+                    .iter()
+                    .any(|f| f.path.to_lowercase().contains("product")),
+                "{language} {architecture}"
+            );
+            assert_eq!(files_of_printed_command(&ready.command), ready.files);
+        }
+    }
+
+    #[test]
     fn every_language_offers_mvc_with_jwt_and_the_command_gives_the_same_files() {
         for language in ["rust", "go", "java"] {
             let mut app = App::new(

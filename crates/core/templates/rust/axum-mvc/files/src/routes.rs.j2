@@ -6,10 +6,16 @@ use axum::middleware::from_fn_with_state;
 use axum::routing::{get, post};
 
 use crate::controllers::error::ApiError;
+{%- if example == "catalog" %}
+use crate::controllers::{
+    auth_controller, category_controller, health_controller, product_controller,
+};
+{%- else %}
 use crate::controllers::{auth_controller, health_controller, item_controller};
+{%- endif %}
 use crate::middleware::require_token;
 use crate::models::auth::AuthService;
-use crate::models::item::Store;
+use crate::models::{{ "catalog" if example == "catalog" else "item" }}::Store;
 use crate::utils::jwt::JwtTokens;
 
 const MAX_AUTH_BODY_BYTES: usize = 1 << 16;
@@ -23,6 +29,28 @@ struct AppState {
 
 pub fn router(store: Store, auth: AuthService, tokens: Arc<JwtTokens>) -> Router {
     let items = Router::new()
+{%- if example == "catalog" %}
+        .route(
+            "/api/v1/categories",
+            get(category_controller::list).post(category_controller::create),
+        )
+        .route(
+            "/api/v1/categories/{id}",
+            get(category_controller::get)
+                .put(category_controller::replace)
+                .delete(category_controller::delete),
+        )
+        .route(
+            "/api/v1/products",
+            get(product_controller::list).post(product_controller::create),
+        )
+        .route(
+            "/api/v1/products/{id}",
+            get(product_controller::get)
+                .put(product_controller::replace)
+                .delete(product_controller::delete),
+        )
+{%- else %}
         .route(
             "/api/v1/items",
             get(item_controller::list).post(item_controller::create),
@@ -34,6 +62,7 @@ pub fn router(store: Store, auth: AuthService, tokens: Arc<JwtTokens>) -> Router
                 .put(item_controller::replace)
                 .delete(item_controller::delete),
         )
+{%- endif %}
 {%- endif %}
         .route_layer(from_fn_with_state(tokens.clone(), require_token));
     let auth_routes = Router::new()
@@ -59,13 +88,40 @@ pub fn router(store: Store, auth: AuthService, tokens: Arc<JwtTokens>) -> Router
 use axum::routing::get;
 
 use crate::controllers::error::ApiError;
+{%- if example == "catalog" %}
+use crate::controllers::{category_controller, health_controller, product_controller};
+use crate::models::catalog::Store;
+{%- else %}
 use crate::controllers::{health_controller, item_controller};
 use crate::models::item::Store;
+{%- endif %}
 
 pub fn router(store: Store) -> Router {
     Router::new()
         .route("/health", get(health_controller::health))
         .route("/ready", get(health_controller::ready))
+{%- if example == "catalog" %}
+        .route(
+            "/api/v1/categories",
+            get(category_controller::list).post(category_controller::create),
+        )
+        .route(
+            "/api/v1/categories/{id}",
+            get(category_controller::get)
+                .put(category_controller::replace)
+                .delete(category_controller::delete),
+        )
+        .route(
+            "/api/v1/products",
+            get(product_controller::list).post(product_controller::create),
+        )
+        .route(
+            "/api/v1/products/{id}",
+            get(product_controller::get)
+                .put(product_controller::replace)
+                .delete(product_controller::delete),
+        )
+{%- else %}
         .route(
             "/api/v1/items",
             get(item_controller::list).post(item_controller::create),
@@ -77,6 +133,7 @@ pub fn router(store: Store) -> Router {
                 .put(item_controller::replace)
                 .delete(item_controller::delete),
         )
+{%- endif %}
 {%- endif %}
         .fallback(|| async { ApiError::not_found() })
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })

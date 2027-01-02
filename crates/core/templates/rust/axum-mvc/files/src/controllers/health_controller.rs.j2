@@ -3,7 +3,7 @@ use axum::extract::State;
 use serde_json::{Value, json};
 
 use super::error::ApiError;
-use crate::models::item::Store;
+use crate::models::{{ "catalog" if example == "catalog" else "item" }}::Store;
 
 pub async fn health() -> Json<Value> {
     Json(json!({ "status": "ok" }))

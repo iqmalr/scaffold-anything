@@ -1,0 +1,191 @@
+{% if auth == "jwt" %}use std::sync::Arc;
+use std::time::Duration;
+
+{% endif %}use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+{% if auth == "jwt" %}use {{ crate_name }}::models::auth::{AuthDependencies, AuthService};
+{% endif %}use {{ crate_name }}::models::catalog::Store;
+{% if auth == "jwt" %}use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
+use {{ crate_name }}::models::user_store::UserStore;
+{% endif %}use {{ crate_name }}::routes::router;
+{% if auth == "jwt" %}use {{ crate_name }}::utils::bcrypt::BcryptHasher;
+use {{ crate_name }}::utils::jwt::JwtTokens;
+
+const SECRET: &[u8] = b"test-secret-0123456789-abcdefghijklmnop";
+
+fn tokens() -> Arc<JwtTokens> {
+    Arc::new(JwtTokens::new(SECRET, Duration::from_secs(900)))
+}
+
+async fn app(pool: PgPool) -> Router {
+    let auth = AuthService::new(AuthDependencies {
+        users: Arc::new(UserStore::new(pool.clone())),
+        hasher: BcryptHasher::new(4),
+        tokens: tokens(),
+        refresh_store: Arc::new(RefreshTokenStore::new(pool.clone())),
+        refresh_ttl: Duration::from_secs(3600),
+    })
+    .await
+    .unwrap();
+    router(Store::new(pool), auth, tokens())
+}
+{% else %}
+fn app(pool: PgPool) -> Router {
+    router(Store::new(pool))
+}
+{% endif %}
+async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let mut builder = Request::builder().method(method).uri(uri);
+{%- if auth == "jwt" %}
+    let (token, _) = tokens().issue(1).unwrap();
+    builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+{%- endif %}
+    let body = match body {
+        Some(v) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+            Body::from(v.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        },
+    )
+}
+
+#[sqlx::test]
+#[ignore = "needs DATABASE_URL"]
+async fn ready_and_the_catalog_flow_against_postgres(pool: PgPool) {
+    let app = app(pool){{ ".await" if auth == "jwt" else "" }};
+    assert_eq!(call(&app, "GET", "/ready", None).await.0, StatusCode::OK);
+
+    let (status, category) = call(
+        &app,
+        "POST",
+        "/api/v1/categories",
+        Some(json!({"name": "tools"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let category_id = category["id"].as_i64().unwrap();
+    let category_uri = format!("/api/v1/categories/{category_id}");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/v1/categories",
+        Some(json!({"name": "tools"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "conflict");
+
+    let (status, renamed) = call(
+        &app,
+        "PUT",
+        &category_uri,
+        Some(json!({"name": "hardware"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(renamed, json!({"id": category_id, "name": "hardware"}));
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/v1/products",
+        Some(json!({"category_id": category_id + 100, "name": "pen", "price_cents": 250})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "validation_failed");
+
+    let (status, product) = call(
+        &app,
+        "POST",
+        "/api/v1/products",
+        Some(json!({"category_id": category_id, "name": "pen", "description": "blue", "price_cents": 250})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let product_id = product["id"].as_i64().unwrap();
+    let product_uri = format!("/api/v1/products/{product_id}");
+    assert_eq!(
+        call(&app, "GET", &product_uri, None).await,
+        (StatusCode::OK, product)
+    );
+
+    let (status, replaced) = call(
+        &app,
+        "PUT",
+        &product_uri,
+        Some(json!({"category_id": category_id, "name": "ink", "price_cents": 300})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        replaced,
+        json!({"id": product_id, "category_id": category_id, "name": "ink", "description": null, "price_cents": 300})
+    );
+
+    let (status, list) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/products?category_id={category_id}"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, list.as_array().unwrap().len()),
+        (StatusCode::OK, 1)
+    );
+    let (status, list) = call(
+        &app,
+        "GET",
+        &format!("/api/v1/products?category_id={}", category_id + 100),
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, list.as_array().unwrap().len()),
+        (StatusCode::OK, 0)
+    );
+
+    let (status, body) = call(&app, "DELETE", &category_uri, None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "conflict");
+
+    assert_eq!(
+        call(&app, "DELETE", &product_uri, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(&app, "GET", &product_uri, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, "DELETE", &category_uri, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        call(&app, "GET", &category_uri, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}

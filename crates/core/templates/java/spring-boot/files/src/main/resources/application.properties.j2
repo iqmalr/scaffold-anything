@@ -5,6 +5,9 @@ server.port=${PORT:3000}
 server.shutdown=graceful
 spring.web.resources.add-mappings=false
 spring.jackson.deserialization.fail-on-unknown-properties=true
+{%- if example == "catalog" %}
+spring.jackson.property-naming-strategy=SNAKE_CASE
+{%- endif %}
 {%- if data_access == "jpa" %}
 spring.jpa.hibernate.ddl-auto=validate
 spring.jpa.open-in-view=false

@@ -1,0 +1,38 @@
+package {{ package_name }}.infrastructure.persistence;
+
+import {{ package_name }}.domain.Product;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+@Entity
+@Table(name = "products")
+class ProductEntity {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  private Long categoryId;
+  private String name;
+  private String description;
+  private Long priceCents;
+
+  protected ProductEntity() {}
+
+  ProductEntity(Long categoryId, String name, String description, Long priceCents) {
+    apply(categoryId, name, description, priceCents);
+  }
+
+  void apply(Long categoryId, String name, String description, Long priceCents) {
+    this.categoryId = categoryId;
+    this.name = name;
+    this.description = description;
+    this.priceCents = priceCents;
+  }
+
+  Product toProduct() {
+    return new Product(id, categoryId, name, description, priceCents);
+  }
+}

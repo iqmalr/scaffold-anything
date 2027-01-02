@@ -1,0 +1,64 @@
+use axum::Json;
+use axum::extract::{FromRequest, FromRequestParts, State};
+use axum::http::StatusCode;
+use serde::Deserialize;
+
+use super::error::ApiError;
+use crate::models::catalog::{Category, NewCategory, Store};
+
+#[derive(FromRequest)]
+#[from_request(via(axum::Json), rejection(ApiError))]
+pub struct AppJson<T>(pub T);
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Path), rejection(ApiError))]
+pub struct AppPath<T>(pub T);
+
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Query), rejection(ApiError))]
+pub struct AppQuery<T>(pub T);
+
+#[derive(Deserialize)]
+pub struct PageParams {
+    limit: Option<i64>,
+    offset: Option<i64>,
+}
+
+pub async fn create(
+    State(store): State<Store>,
+    AppJson(new): AppJson<NewCategory>,
+) -> Result<(StatusCode, Json<Category>), ApiError> {
+    Ok((StatusCode::CREATED, Json(store.create_category(new).await?)))
+}
+
+pub async fn list(
+    State(store): State<Store>,
+    AppQuery(params): AppQuery<PageParams>,
+) -> Result<Json<Vec<Category>>, ApiError> {
+    Ok(Json(
+        store.list_categories(params.limit, params.offset).await?,
+    ))
+}
+
+pub async fn get(
+    State(store): State<Store>,
+    AppPath(id): AppPath<i64>,
+) -> Result<Json<Category>, ApiError> {
+    Ok(Json(store.get_category(id).await?))
+}
+
+pub async fn replace(
+    State(store): State<Store>,
+    AppPath(id): AppPath<i64>,
+    AppJson(new): AppJson<NewCategory>,
+) -> Result<Json<Category>, ApiError> {
+    Ok(Json(store.replace_category(id, new).await?))
+}
+
+pub async fn delete(
+    State(store): State<Store>,
+    AppPath(id): AppPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    store.delete_category(id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

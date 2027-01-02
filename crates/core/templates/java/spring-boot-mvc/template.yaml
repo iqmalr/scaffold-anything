@@ -1,5 +1,5 @@
 id: java/spring-boot-mvc
-version: 0.2.0
+version: 0.3.0
 schema_version: "1"
 language_min_version: "21"
 files:
@@ -43,6 +43,7 @@ files:
     when: build_tool == "gradle"
   - path: src/main/resources/application.properties
   - path: src/main/resources/db/migration/V1__create_items.sql
+    when: example != "catalog"
   - path: src/main/resources/db/migration/V2__create_users.sql
     when: auth == "jwt"
   - path: src/main/resources/db/migration/V3__create_refresh_tokens.sql
@@ -59,53 +60,163 @@ files:
     source: src/main/java/controller/HealthController.java
   - path: "src/main/java/{{ package_path }}/controller/InvalidRequestException.java"
     source: src/main/java/controller/InvalidRequestException.java
-    when: example == "crud"
+    when: example != "minimal"
   - path: "src/main/java/{{ package_path }}/controller/ItemController.java"
     source: src/main/java/controller/ItemController.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/controller/StrictStrings.java"
     source: src/main/java/controller/StrictStrings.java
   - path: "src/main/java/{{ package_path }}/entity/Item.java"
     source: src/main/java/entity/Item.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/entity/ItemEntity.java"
     source: src/main/java/entity/ItemEntity.java
-    when: data_access == "jpa"
+    when: example != "catalog" and data_access == "jpa"
   - path: "src/main/java/{{ package_path }}/exception/NotFoundException.java"
     source: src/main/java/exception/NotFoundException.java
+    when: example != "catalog"
+  - path: "src/main/java/{{ package_path }}/exception/NotFoundException.java"
+    source: src/main/java/exception/CatalogNotFoundException.java
+    when: example == "catalog"
   - path: "src/main/java/{{ package_path }}/exception/ValidationException.java"
     source: src/main/java/exception/ValidationException.java
   - path: "src/main/java/{{ package_path }}/model/request/ItemRequest.java"
     source: src/main/java/model/request/ItemRequest.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/model/response/ErrorResponse.java"
     source: src/main/java/model/response/ErrorResponse.java
   - path: "src/main/java/{{ package_path }}/repository/ItemJpaRepository.java"
     source: src/main/java/repository/ItemJpaRepository.java
-    when: data_access == "jpa"
+    when: example != "catalog" and data_access == "jpa"
   - path: "src/main/java/{{ package_path }}/repository/ItemRepository.java"
     source: src/main/java/repository/ItemRepository.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/repository/JdbcItemRepository.java"
     source: src/main/java/repository/JdbcItemRepository.java
-    when: data_access == "jdbc"
+    when: example != "catalog" and data_access == "jdbc"
   - path: "src/main/java/{{ package_path }}/repository/JpaItemRepository.java"
     source: src/main/java/repository/JpaItemRepository.java
-    when: data_access == "jpa"
+    when: example != "catalog" and data_access == "jpa"
   - path: "src/main/java/{{ package_path }}/service/ItemService.java"
     source: src/main/java/service/ItemService.java
+    when: example != "catalog"
   - path: "src/main/java/{{ package_path }}/service/impl/ItemServiceImpl.java"
     source: src/main/java/service/impl/ItemServiceImpl.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/config/DatabaseUrlTest.java"
     source: src/test/java/config/DatabaseUrlTest.java
   - path: "src/test/java/{{ package_path }}/controller/ItemControllerTest.java"
     source: src/test/java/controller/ItemControllerTest.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/model/request/ItemRequestTest.java"
     source: src/test/java/model/request/ItemRequestTest.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/service/impl/ItemServiceImplTest.java"
     source: src/test/java/service/impl/ItemServiceImplTest.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/testsupport/InMemoryItemRepository.java"
     source: src/test/java/testsupport/InMemoryItemRepository.java
+    when: example != "catalog"
   - path: "src/test/java/{{ package_path }}/ArchitectureTest.java"
     source: src/test/java/ArchitectureTest.java
   - path: "src/test/java/{{ package_path }}/ItemApiIntegrationTest.java"
     source: src/test/java/ItemApiIntegrationTest.java
+    when: example != "catalog"
+  - path: src/main/resources/db/migration/V1__create_catalog.sql
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/controller/CategoryController.java"
+    source: src/main/java/controller/CategoryController.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/controller/ProductController.java"
+    source: src/main/java/controller/ProductController.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/controller/QueryParams.java"
+    source: src/main/java/controller/QueryParams.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/entity/Category.java"
+    source: src/main/java/entity/Category.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/entity/Product.java"
+    source: src/main/java/entity/Product.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/exception/ConflictException.java"
+    source: src/main/java/exception/ConflictException.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/model/request/CategoryRequest.java"
+    source: src/main/java/model/request/CategoryRequest.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/model/request/ProductRequest.java"
+    source: src/main/java/model/request/ProductRequest.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/repository/CategoryRepository.java"
+    source: src/main/java/repository/CategoryRepository.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/repository/ProductRepository.java"
+    source: src/main/java/repository/ProductRepository.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/repository/SqlStates.java"
+    source: src/main/java/repository/SqlStates.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/service/CategoryService.java"
+    source: src/main/java/service/CategoryService.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/service/ProductService.java"
+    source: src/main/java/service/ProductService.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/service/impl/CategoryServiceImpl.java"
+    source: src/main/java/service/impl/CategoryServiceImpl.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/service/impl/ProductServiceImpl.java"
+    source: src/main/java/service/impl/ProductServiceImpl.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/service/impl/Paging.java"
+    source: src/main/java/service/impl/Paging.java
+    when: example == "catalog"
+  - path: "src/main/java/{{ package_path }}/entity/CategoryEntity.java"
+    source: src/main/java/entity/CategoryEntity.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/entity/ProductEntity.java"
+    source: src/main/java/entity/ProductEntity.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/repository/CategoryJpaRepository.java"
+    source: src/main/java/repository/CategoryJpaRepository.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/repository/ProductJpaRepository.java"
+    source: src/main/java/repository/ProductJpaRepository.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/repository/JpaCategoryRepository.java"
+    source: src/main/java/repository/JpaCategoryRepository.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/repository/JpaProductRepository.java"
+    source: src/main/java/repository/JpaProductRepository.java
+    when: example == "catalog" and data_access == "jpa"
+  - path: "src/main/java/{{ package_path }}/repository/JdbcCategoryRepository.java"
+    source: src/main/java/repository/JdbcCategoryRepository.java
+    when: example == "catalog" and data_access == "jdbc"
+  - path: "src/main/java/{{ package_path }}/repository/JdbcProductRepository.java"
+    source: src/main/java/repository/JdbcProductRepository.java
+    when: example == "catalog" and data_access == "jdbc"
+  - path: "src/test/java/{{ package_path }}/CatalogApiIntegrationTest.java"
+    source: src/test/java/CatalogApiIntegrationTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/controller/CatalogControllerTest.java"
+    source: src/test/java/controller/CatalogControllerTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/model/request/CategoryRequestTest.java"
+    source: src/test/java/model/request/CategoryRequestTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/model/request/ProductRequestTest.java"
+    source: src/test/java/model/request/ProductRequestTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/service/impl/CategoryServiceImplTest.java"
+    source: src/test/java/service/impl/CategoryServiceImplTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/service/impl/ProductServiceImplTest.java"
+    source: src/test/java/service/impl/ProductServiceImplTest.java
+    when: example == "catalog"
+  - path: "src/test/java/{{ package_path }}/testsupport/InMemoryCatalog.java"
+    source: src/test/java/testsupport/InMemoryCatalog.java
+    when: example == "catalog"
   - path: "src/main/java/{{ package_path }}/config/AuthBodyLimitFilter.java"
     source: src/main/java/config/AuthBodyLimitFilter.java
     when: auth == "jwt"

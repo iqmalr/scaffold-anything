@@ -1,0 +1,85 @@
+package models
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+func isValidation(err error) bool {
+	var validation *ValidationError
+	return errors.As(err, &validation)
+}
+
+func TestCategoryTrimsItsName(t *testing.T) {
+	got, err := NewCategory{Name: "  tools "}.Validated()
+	if err != nil || got.Name != "tools" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestCategoryRejectsABlankOrLongName(t *testing.T) {
+	if _, err := (NewCategory{Name: "   "}).Validated(); !isValidation(err) {
+		t.Fatalf("want ValidationError, got %v", err)
+	}
+	if _, err := (NewCategory{Name: strings.Repeat("a", NameMax+1)}).Validated(); !isValidation(err) {
+		t.Fatalf("a name over the limit must be rejected, got %v", err)
+	}
+	if _, err := (NewCategory{Name: strings.Repeat("é", NameMax)}).Validated(); err != nil {
+		t.Fatalf("multi-byte characters must count once: %v", err)
+	}
+}
+
+func product() NewProduct {
+	return NewProduct{CategoryID: 1, Name: "pen", PriceCents: 250}
+}
+
+func TestProductTrimsItsName(t *testing.T) {
+	input := product()
+	input.Name = "  pen "
+	got, err := input.Validated()
+	if err != nil || got.Name != "pen" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestProductRejectsABadName(t *testing.T) {
+	for _, name := range []string{"   ", strings.Repeat("a", NameMax+1)} {
+		input := product()
+		input.Name = name
+		if _, err := input.Validated(); !isValidation(err) {
+			t.Fatalf("name %q: want ValidationError, got %v", name, err)
+		}
+	}
+}
+
+func TestProductRejectsALongDescription(t *testing.T) {
+	long := strings.Repeat("d", DescriptionMax+1)
+	input := product()
+	input.Description = &long
+	if _, err := input.Validated(); !isValidation(err) {
+		t.Fatalf("want ValidationError, got %v", err)
+	}
+}
+
+func TestProductNeedsACategory(t *testing.T) {
+	for _, id := range []int64{0, -1} {
+		input := product()
+		input.CategoryID = id
+		if _, err := input.Validated(); !isValidation(err) {
+			t.Fatalf("category_id %d: want ValidationError, got %v", id, err)
+		}
+	}
+}
+
+func TestProductPriceCannotBeNegative(t *testing.T) {
+	input := product()
+	input.PriceCents = -1
+	if _, err := input.Validated(); !isValidation(err) {
+		t.Fatalf("want ValidationError, got %v", err)
+	}
+	input.PriceCents = 0
+	if _, err := input.Validated(); err != nil {
+		t.Fatalf("a free product must pass: %v", err)
+	}
+}

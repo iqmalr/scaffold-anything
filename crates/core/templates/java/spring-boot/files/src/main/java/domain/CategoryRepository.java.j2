@@ -1,0 +1,16 @@
+package {{ package_name }}.domain;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface CategoryRepository {
+  Category create(NewCategory category);
+
+  List<Category> list(long limit, long offset);
+
+  Optional<Category> get(long id);
+
+  Optional<Category> replace(long id, NewCategory category);
+
+  boolean delete(long id);
+}

@@ -1,0 +1,55 @@
+package {{ package_name }}.service.impl;
+
+import {{ package_name }}.entity.Category;
+import {{ package_name }}.exception.NotFoundException;
+import {{ package_name }}.model.request.CategoryRequest;
+import {{ package_name }}.repository.CategoryRepository;
+import {{ package_name }}.service.CategoryService;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+@Service
+public class CategoryServiceImpl implements CategoryService {
+  private static final String MISSING = "category not found";
+
+  private final CategoryRepository repository;
+
+  public CategoryServiceImpl(CategoryRepository repository) {
+    this.repository = repository;
+  }
+
+  @Override
+  public Category create(CategoryRequest category) {
+    return repository.create(category.validated());
+  }
+
+  @Override
+  public List<Category> list(Long limit, Long offset) {
+    var paging = Paging.of(limit, offset);
+    return repository.list(paging.limit(), paging.offset());
+  }
+
+  @Override
+  public Category get(long id) {
+    return repository.get(id).orElseThrow(() -> new NotFoundException(MISSING));
+  }
+
+  @Override
+  public Category replace(long id, CategoryRequest category) {
+    return repository
+        .replace(id, category.validated())
+        .orElseThrow(() -> new NotFoundException(MISSING));
+  }
+
+  @Override
+  public void delete(long id) {
+    if (!repository.delete(id)) {
+      throw new NotFoundException(MISSING);
+    }
+  }
+
+  @Override
+  public void check() {
+    repository.check();
+  }
+}

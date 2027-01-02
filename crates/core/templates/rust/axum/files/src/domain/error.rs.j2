@@ -2,8 +2,19 @@
 pub enum DomainError {
     #[error("{0}")]
     Validation(String),
+{%- if example == "catalog" %}
+    #[error("category not found")]
+    CategoryNotFound,
+    #[error("product not found")]
+    ProductNotFound,
+    #[error("a category with this name already exists")]
+    CategoryNameTaken,
+    #[error("the category still has products")]
+    CategoryInUse,
+{%- else %}
     #[error("item not found")]
     NotFound,
+{%- endif %}
 {%- if auth == "jwt" %}
     #[error("email is already registered")]
     EmailTaken,

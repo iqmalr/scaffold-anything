@@ -1,0 +1,167 @@
+{% if auth == "jwt" %}use std::sync::Arc;
+use std::time::Duration;
+
+{% endif %}use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+{% if auth == "jwt" %}use {{ crate_name }}::models::auth::{AuthDependencies, AuthService};
+{% endif %}use {{ crate_name }}::models::catalog::Store;
+{% if auth == "jwt" %}use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
+use {{ crate_name }}::models::user_store::UserStore;
+{% endif %}use {{ crate_name }}::routes::router;
+{% if auth == "jwt" %}use {{ crate_name }}::utils::bcrypt::BcryptHasher;
+use {{ crate_name }}::utils::jwt::JwtTokens;
+
+const SECRET: &[u8] = b"test-secret-0123456789-abcdefghijklmnop";
+{% endif %}
+async fn call(method: &str, uri: &str, body: Option<&str>) -> (StatusCode, Value) {
+    let pool = PgPool::connect_lazy("postgres://localhost/unused").unwrap();
+    let mut builder = Request::builder().method(method).uri(uri);
+{%- if auth == "jwt" %}
+    let tokens = Arc::new(JwtTokens::new(SECRET, Duration::from_secs(900)));
+    let (token, _) = tokens.issue(1).unwrap();
+    builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    let auth = AuthService::new(AuthDependencies {
+        users: Arc::new(UserStore::new(pool.clone())),
+        hasher: BcryptHasher::new(4),
+        tokens: tokens.clone(),
+        refresh_store: Arc::new(RefreshTokenStore::new(pool.clone())),
+        refresh_ttl: Duration::from_secs(3600),
+    })
+    .await
+    .unwrap();
+{%- endif %}
+    let body = match body {
+        Some(text) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+            Body::from(text.to_string())
+        }
+        None => Body::empty(),
+    };
+{%- if auth == "jwt" %}
+    let response = router(Store::new(pool), auth, tokens)
+{%- else %}
+    let response = router(Store::new(pool))
+{%- endif %}
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let value = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    (status, value)
+}
+
+fn code(body: &Value) -> &Value {
+    &body["error"]["code"]
+}
+
+#[tokio::test]
+async fn health_is_ok() {
+    let (status, body) = call("GET", "/health", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "ok");
+}
+
+#[tokio::test]
+async fn an_unknown_route_is_not_found() {
+    let (status, body) = call("GET", "/nope", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(code(&body), "not_found");
+}
+
+#[tokio::test]
+async fn a_wrong_method_is_refused() {
+    let (status, body) = call("DELETE", "/health", None).await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    assert_eq!(code(&body), "method_not_allowed");
+}
+
+#[tokio::test]
+async fn create_rejects_broken_json() {
+    for uri in ["/api/v1/categories", "/api/v1/products"] {
+        let (status, body) = call("POST", uri, Some(r#"{"name":"#)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        assert_eq!(code(&body), "invalid_request", "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn create_rejects_unknown_fields() {
+    for (uri, payload) in [
+        ("/api/v1/categories", r#"{"name":"tools","colour":"blue"}"#),
+        (
+            "/api/v1/products",
+            r#"{"category_id":1,"name":"pen","colour":"blue"}"#,
+        ),
+    ] {
+        let (status, body) = call("POST", uri, Some(payload)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        assert_eq!(code(&body), "invalid_request", "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn create_rejects_invalid_values() {
+    for (uri, payload) in [
+        ("/api/v1/categories", r#"{"name":"  "}"#),
+        ("/api/v1/products", r#"{"category_id":1,"name":"  "}"#),
+        ("/api/v1/products", r#"{"name":"pen","price_cents":1}"#),
+        (
+            "/api/v1/products",
+            r#"{"category_id":1,"name":"pen","price_cents":-1}"#,
+        ),
+    ] {
+        let (status, body) = call("POST", uri, Some(payload)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
+        assert_eq!(code(&body), "validation_failed", "{payload}");
+    }
+}
+
+#[tokio::test]
+async fn get_rejects_a_non_numeric_id() {
+    for uri in ["/api/v1/categories/abc", "/api/v1/products/abc"] {
+        let (status, body) = call("GET", uri, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        assert_eq!(code(&body), "invalid_request", "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn list_rejects_an_out_of_range_page() {
+    for uri in ["/api/v1/categories", "/api/v1/products"] {
+        for query in ["limit=0", "limit=101", "offset=-1"] {
+            let (status, body) = call("GET", &format!("{uri}?{query}"), None).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}?{query}");
+            assert_eq!(code(&body), "validation_failed", "{uri}?{query}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn list_rejects_non_numeric_parameters() {
+    for uri in [
+        "/api/v1/categories?limit=x",
+        "/api/v1/products?limit=x",
+        "/api/v1/products?category_id=x",
+    ] {
+        let (status, body) = call("GET", uri, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+        assert_eq!(code(&body), "invalid_request", "{uri}");
+    }
+}
+
+#[tokio::test]
+async fn replace_rejects_a_blank_name() {
+    let (status, body) = call("PUT", "/api/v1/categories/1", Some(r#"{"name":""}"#)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(code(&body), "validation_failed");
+}

@@ -1,0 +1,348 @@
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+
+use super::error::ModelError;
+
+pub const NAME_MAX: usize = 120;
+pub const DESCRIPTION_MAX: usize = 1000;
+pub const DEFAULT_LIMIT: i64 = 20;
+pub const MAX_LIMIT: i64 = 100;
+
+#[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow)]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewCategory {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, sqlx::FromRow)]
+pub struct Product {
+    pub id: i64,
+    pub category_id: i64,
+    pub name: String,
+    pub description: Option<String>,
+    pub price_cents: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewProduct {
+    #[serde(default)]
+    pub category_id: i64,
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub price_cents: i64,
+}
+
+fn validated_name(name: &str) -> Result<String, ModelError> {
+    let name = name.trim().to_string();
+    if name.is_empty() || name.chars().count() > NAME_MAX {
+        return Err(ModelError::Validation(format!(
+            "name must be 1 to {NAME_MAX} characters"
+        )));
+    }
+    Ok(name)
+}
+
+impl NewCategory {
+    pub fn validated(self) -> Result<Self, ModelError> {
+        Ok(Self {
+            name: validated_name(&self.name)?,
+        })
+    }
+}
+
+impl NewProduct {
+    pub fn validated(self) -> Result<Self, ModelError> {
+        let name = validated_name(&self.name)?;
+        if let Some(d) = &self.description
+            && d.chars().count() > DESCRIPTION_MAX
+        {
+            return Err(ModelError::Validation(format!(
+                "description must be at most {DESCRIPTION_MAX} characters"
+            )));
+        }
+        if self.category_id < 1 {
+            return Err(ModelError::Validation(
+                "category_id must be a positive integer".into(),
+            ));
+        }
+        if self.price_cents < 0 {
+            return Err(ModelError::Validation(
+                "price_cents must not be negative".into(),
+            ));
+        }
+        Ok(Self { name, ..self })
+    }
+}
+
+fn page(limit: Option<i64>, offset: Option<i64>) -> Result<(i64, i64), ModelError> {
+    let limit = limit.unwrap_or(DEFAULT_LIMIT);
+    let offset = offset.unwrap_or(0);
+    if !(1..=MAX_LIMIT).contains(&limit) || offset < 0 {
+        return Err(ModelError::Validation(format!(
+            "limit must be 1 to {MAX_LIMIT} and offset must not be negative"
+        )));
+    }
+    Ok((limit, offset))
+}
+
+fn internal(e: sqlx::Error) -> ModelError {
+    ModelError::Internal(e.to_string())
+}
+
+fn is_unique_violation(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .is_some_and(|d| d.is_unique_violation())
+}
+
+fn is_foreign_key_violation(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .is_some_and(|d| d.is_foreign_key_violation())
+}
+
+fn product_write_error(e: sqlx::Error) -> ModelError {
+    if is_foreign_key_violation(&e) {
+        ModelError::Validation("category_id does not exist".into())
+    } else {
+        internal(e)
+    }
+}
+
+fn category_write_error(e: sqlx::Error) -> ModelError {
+    if is_unique_violation(&e) {
+        ModelError::CategoryNameTaken
+    } else {
+        internal(e)
+    }
+}
+
+#[derive(Clone)]
+pub struct Store {
+    pool: PgPool,
+}
+
+impl Store {
+    pub fn new(pool: PgPool) -> Self {
+        Self { pool }
+    }
+
+    pub async fn check(&self) -> Result<(), ModelError> {
+        sqlx::query("SELECT 1")
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(internal)
+    }
+
+    pub async fn create_category(&self, category: NewCategory) -> Result<Category, ModelError> {
+        let category = category.validated()?;
+        sqlx::query_as::<_, Category>(
+            "INSERT INTO categories (name) VALUES ($1) RETURNING id, name",
+        )
+        .bind(category.name)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(category_write_error)
+    }
+
+    pub async fn list_categories(
+        &self,
+        limit: Option<i64>,
+        offset: Option<i64>,
+    ) -> Result<Vec<Category>, ModelError> {
+        let (limit, offset) = page(limit, offset)?;
+        sqlx::query_as::<_, Category>(
+            "SELECT id, name FROM categories ORDER BY id LIMIT $1 OFFSET $2",
+        )
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(internal)
+    }
+
+    pub async fn get_category(&self, id: i64) -> Result<Category, ModelError> {
+        sqlx::query_as::<_, Category>("SELECT id, name FROM categories WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(internal)?
+            .ok_or(ModelError::CategoryNotFound)
+    }
+
+    pub async fn replace_category(
+        &self,
+        id: i64,
+        category: NewCategory,
+    ) -> Result<Category, ModelError> {
+        let category = category.validated()?;
+        sqlx::query_as::<_, Category>(
+            "UPDATE categories SET name = $2 WHERE id = $1 RETURNING id, name",
+        )
+        .bind(id)
+        .bind(category.name)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(category_write_error)?
+        .ok_or(ModelError::CategoryNotFound)
+    }
+
+    pub async fn delete_category(&self, id: i64) -> Result<(), ModelError> {
+        let result = sqlx::query("DELETE FROM categories WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(|e| {
+                if is_foreign_key_violation(&e) {
+                    ModelError::CategoryInUse
+                } else {
+                    internal(e)
+                }
+            })?;
+        if result.rows_affected() == 0 {
+            Err(ModelError::CategoryNotFound)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub async fn create_product(&self, product: NewProduct) -> Result<Product, ModelError> {
+        let product = product.validated()?;
+        sqlx::query_as::<_, Product>("INSERT INTO products (category_id, name, description, price_cents) VALUES ($1, $2, $3, $4) RETURNING id, category_id, name, description, price_cents")
+        .bind(product.category_id)
+        .bind(product.name)
+        .bind(product.description)
+        .bind(product.price_cents)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(product_write_error)
+    }
+
+    pub async fn list_products(
+        &self,
+        category_id: Option<i64>,
+        limit: Option<i64>,
+        offset: Option<i64>,
+    ) -> Result<Vec<Product>, ModelError> {
+        let (limit, offset) = page(limit, offset)?;
+        sqlx::query_as::<_, Product>("SELECT id, category_id, name, description, price_cents FROM products WHERE ($1::bigint IS NULL OR category_id = $1) ORDER BY id LIMIT $2 OFFSET $3")
+        .bind(category_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(internal)
+    }
+
+    pub async fn get_product(&self, id: i64) -> Result<Product, ModelError> {
+        sqlx::query_as::<_, Product>(
+            "SELECT id, category_id, name, description, price_cents FROM products WHERE id = $1",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(internal)?
+        .ok_or(ModelError::ProductNotFound)
+    }
+
+    pub async fn replace_product(
+        &self,
+        id: i64,
+        product: NewProduct,
+    ) -> Result<Product, ModelError> {
+        let product = product.validated()?;
+        sqlx::query_as::<_, Product>("UPDATE products SET category_id = $2, name = $3, description = $4, price_cents = $5 WHERE id = $1 RETURNING id, category_id, name, description, price_cents")
+        .bind(id)
+        .bind(product.category_id)
+        .bind(product.name)
+        .bind(product.description)
+        .bind(product.price_cents)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(product_write_error)?
+        .ok_or(ModelError::ProductNotFound)
+    }
+
+    pub async fn delete_product(&self, id: i64) -> Result<(), ModelError> {
+        let result = sqlx::query("DELETE FROM products WHERE id = $1")
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map_err(internal)?;
+        if result.rows_affected() == 0 {
+            Err(ModelError::ProductNotFound)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn product(name: &str, category_id: i64, price_cents: i64) -> NewProduct {
+        NewProduct {
+            category_id,
+            name: name.into(),
+            description: None,
+            price_cents,
+        }
+    }
+
+    #[test]
+    fn trims_the_category_name() {
+        let category = NewCategory {
+            name: "  tools ".into(),
+        };
+        assert_eq!(category.validated().unwrap().name, "tools");
+    }
+
+    #[test]
+    fn rejects_a_blank_or_long_category_name() {
+        for name in [" ".to_string(), "a".repeat(NAME_MAX + 1)] {
+            assert!(NewCategory { name }.validated().is_err());
+        }
+        assert!(
+            NewCategory {
+                name: "a".repeat(NAME_MAX)
+            }
+            .validated()
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn rejects_an_invalid_product() {
+        assert!(product(" ", 1, 1).validated().is_err());
+        assert!(product("pen", 0, 1).validated().is_err());
+        assert!(product("pen", 1, -1).validated().is_err());
+        let long = NewProduct {
+            description: Some("d".repeat(DESCRIPTION_MAX + 1)),
+            ..product("pen", 1, 1)
+        };
+        assert!(long.validated().is_err());
+    }
+
+    #[test]
+    fn accepts_a_free_product_and_trims_its_name() {
+        let valid = product(" pen ", 1, 0).validated().unwrap();
+        assert_eq!(valid.name, "pen");
+    }
+
+    #[test]
+    fn pages_are_bounded() {
+        assert_eq!(page(None, None).unwrap(), (DEFAULT_LIMIT, 0));
+        assert!(page(Some(0), None).is_err());
+        assert!(page(Some(MAX_LIMIT + 1), None).is_err());
+        assert!(page(None, Some(-1)).is_err());
+    }
+}

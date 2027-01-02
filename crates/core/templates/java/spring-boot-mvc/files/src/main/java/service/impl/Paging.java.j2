@@ -1,0 +1,17 @@
+package {{ package_name }}.service.impl;
+
+import {{ package_name }}.exception.ValidationException;
+
+record Paging(long limit, long offset) {
+  static final long DEFAULT_LIMIT = 20;
+  static final long MAX_LIMIT = 100;
+
+  static Paging of(Long limit, Long offset) {
+    long size = limit == null ? DEFAULT_LIMIT : limit;
+    long skip = offset == null ? 0 : offset;
+    if (size < 1 || size > MAX_LIMIT || skip < 0) {
+      throw new ValidationException("limit must be 1 to 100 and offset must not be negative");
+    }
+    return new Paging(size, skip);
+  }
+}

@@ -1,0 +1,50 @@
+package {{ package_name }}.service.impl;
+
+import {{ package_name }}.entity.Product;
+import {{ package_name }}.exception.NotFoundException;
+import {{ package_name }}.model.request.ProductRequest;
+import {{ package_name }}.repository.ProductRepository;
+import {{ package_name }}.service.ProductService;
+import java.util.List;
+import org.springframework.stereotype.Service;
+
+@Service
+public class ProductServiceImpl implements ProductService {
+  private static final String MISSING = "product not found";
+
+  private final ProductRepository repository;
+
+  public ProductServiceImpl(ProductRepository repository) {
+    this.repository = repository;
+  }
+
+  @Override
+  public Product create(ProductRequest product) {
+    return repository.create(product.validated());
+  }
+
+  @Override
+  public List<Product> list(Long categoryId, Long limit, Long offset) {
+    var paging = Paging.of(limit, offset);
+    return repository.list(categoryId, paging.limit(), paging.offset());
+  }
+
+  @Override
+  public Product get(long id) {
+    return repository.get(id).orElseThrow(() -> new NotFoundException(MISSING));
+  }
+
+  @Override
+  public Product replace(long id, ProductRequest product) {
+    return repository
+        .replace(id, product.validated())
+        .orElseThrow(() -> new NotFoundException(MISSING));
+  }
+
+  @Override
+  public void delete(long id) {
+    if (!repository.delete(id)) {
+      throw new NotFoundException(MISSING);
+    }
+  }
+}

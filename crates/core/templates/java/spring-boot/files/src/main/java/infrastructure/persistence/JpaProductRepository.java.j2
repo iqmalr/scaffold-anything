@@ -1,0 +1,79 @@
+package {{ package_name }}.infrastructure.persistence;
+
+import java.util.List;
+import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+import {{ package_name }}.domain.NewProduct;
+import {{ package_name }}.domain.Product;
+import {{ package_name }}.domain.ProductRepository;
+import {{ package_name }}.domain.ValidationException;
+
+@Repository
+public class JpaProductRepository implements ProductRepository {
+  private final ProductJpaRepository products;
+
+  JpaProductRepository(ProductJpaRepository products) {
+    this.products = products;
+  }
+
+  @Override
+  public Product create(NewProduct product) {
+    try {
+      return products
+          .saveAndFlush(
+              new ProductEntity(
+                  product.categoryId(),
+                  product.name(),
+                  product.description(),
+                  product.priceCents()))
+          .toProduct();
+    } catch (DataIntegrityViolationException e) {
+      throw unknownCategory(e);
+    }
+  }
+
+  @Override
+  public List<Product> list(Long categoryId, long limit, long offset) {
+    var page =
+        categoryId == null
+            ? products.page(limit, offset)
+            : products.pageByCategory(categoryId, limit, offset);
+    return page.stream().map(ProductEntity::toProduct).toList();
+  }
+
+  @Override
+  public Optional<Product> get(long id) {
+    return products.findById(id).map(ProductEntity::toProduct);
+  }
+
+  @Override
+  @Transactional
+  public Optional<Product> replace(long id, NewProduct product) {
+    return products
+        .findById(id)
+        .map(entity -> {
+          entity.apply(
+              product.categoryId(), product.name(), product.description(), product.priceCents());
+          try {
+            products.flush();
+          } catch (DataIntegrityViolationException e) {
+            throw unknownCategory(e);
+          }
+          return entity.toProduct();
+        });
+  }
+
+  @Override
+  public boolean delete(long id) {
+    return products.removeById(id) > 0;
+  }
+
+  private static RuntimeException unknownCategory(DataIntegrityViolationException e) {
+    if (SqlStates.is(e, SqlStates.FOREIGN_KEY_VIOLATION)) {
+      return new ValidationException("category_id does not exist");
+    }
+    return e;
+  }
+}

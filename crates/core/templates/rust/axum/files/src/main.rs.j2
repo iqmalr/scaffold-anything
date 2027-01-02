@@ -5,15 +5,21 @@ use tracing_subscriber::EnvFilter;
 
 {% if auth == "jwt" %}use {{ crate_name }}::application::auth_service::AuthDependencies;
 use {{ crate_name }}::application::auth_service::AuthService;
-{% endif %}use {{ crate_name }}::application::item_service::ItemService;
-use {{ crate_name }}::config::Config;
+{% endif %}{% if example == "catalog" %}use {{ crate_name }}::application::catalog_service::{CategoryService, ProductService};
+{% else %}use {{ crate_name }}::application::item_service::ItemService;
+{% endif %}use {{ crate_name }}::config::Config;
 use {{ crate_name }}::delivery::router::{AppState, router};
 {%- if auth == "jwt" %}
 use {{ crate_name }}::infrastructure::bcrypt_hasher::BcryptHasher;
 use {{ crate_name }}::infrastructure::bcrypt_hasher::DEFAULT_COST;
 use {{ crate_name }}::infrastructure::jwt_tokens::JwtTokens;
 {%- endif %}
+{%- if example == "catalog" %}
+use {{ crate_name }}::infrastructure::postgres_category_repository::PostgresCategoryRepository;
+use {{ crate_name }}::infrastructure::postgres_product_repository::PostgresProductRepository;
+{%- else %}
 use {{ crate_name }}::infrastructure::postgres_item_repository::PostgresItemRepository;
+{%- endif %}
 {%- if auth == "jwt" %}
 use {{ crate_name }}::infrastructure::postgres_refresh_token_repository::PostgresRefreshTokenRepository;
 use {{ crate_name }}::infrastructure::postgres_user_repository::PostgresUserRepository;
@@ -36,7 +42,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|e| format!("cannot connect to the database: {e}"))?;
     sqlx::migrate!().run(&pool).await?;
 
-    let repository = Arc::new(PostgresItemRepository::new(pool{{ ".clone()" if auth == "jwt" else "" }}));
+{% if example == "catalog" %}    let categories = Arc::new(PostgresCategoryRepository::new(pool.clone()));
+    let products = Arc::new(PostgresProductRepository::new(pool{{ ".clone()" if auth == "jwt" else "" }}));{% else %}    let repository = Arc::new(PostgresItemRepository::new(pool{{ ".clone()" if auth == "jwt" else "" }}));{% endif %}
 {%- if auth == "jwt" %}
     let tokens = Arc::new(JwtTokens::new(
         config.jwt.secret.as_bytes(),
@@ -53,8 +60,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await?;
 {%- endif %}
     let state = AppState {
+{%- if example == "catalog" %}
+        categories: CategoryService::new(categories.clone()),
+        products: ProductService::new(products),
+        readiness: categories,
+{%- else %}
         items: ItemService::new(repository.clone()),
         readiness: repository,
+{%- endif %}
 {%- if auth == "jwt" %}
         auth,
         tokens,

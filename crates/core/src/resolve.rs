@@ -619,7 +619,7 @@ mod tests {
         let found = resolve(raw("project_name: a\nexample: nope")).unwrap_err();
         assert_eq!(found[0].field, "example");
         assert_eq!(found[0].code, Code::UnknownValue);
-        assert_eq!(found[0].allowed, ["crud", "minimal"]);
+        assert_eq!(found[0].allowed, ["catalog", "crud", "minimal"]);
     }
 
     #[test]

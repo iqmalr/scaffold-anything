@@ -1,0 +1,89 @@
+package {{ package_name }}.infrastructure.persistence;
+
+import java.util.List;
+import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import {{ package_name }}.domain.Category;
+import {{ package_name }}.domain.CategoryRepository;
+import {{ package_name }}.domain.ConflictException;
+import {{ package_name }}.domain.NewCategory;
+import {{ package_name }}.domain.Readiness;
+
+@Repository
+public class JdbcCategoryRepository implements CategoryRepository, Readiness {
+  private final JdbcClient jdbc;
+
+  public JdbcCategoryRepository(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  @Override
+  public Category create(NewCategory category) {
+    try {
+      return jdbc.sql("INSERT INTO categories (name) VALUES (?) RETURNING id, name")
+          .param(category.name())
+          .query(Category.class)
+          .single();
+    } catch (DataIntegrityViolationException e) {
+      throw nameTaken(e);
+    }
+  }
+
+  @Override
+  public List<Category> list(long limit, long offset) {
+    return jdbc.sql("SELECT id, name FROM categories ORDER BY id LIMIT ? OFFSET ?")
+        .params(limit, offset)
+        .query(Category.class)
+        .list();
+  }
+
+  @Override
+  public Optional<Category> get(long id) {
+    return jdbc.sql("SELECT id, name FROM categories WHERE id = ?")
+        .param(id)
+        .query(Category.class)
+        .optional();
+  }
+
+  @Override
+  public Optional<Category> replace(long id, NewCategory category) {
+    try {
+      return jdbc.sql("UPDATE categories SET name = ? WHERE id = ? RETURNING id, name")
+          .params(category.name(), id)
+          .query(Category.class)
+          .optional();
+    } catch (DataIntegrityViolationException e) {
+      throw nameTaken(e);
+    }
+  }
+
+  @Override
+  public boolean delete(long id) {
+    try {
+      return jdbc.sql("DELETE FROM categories WHERE id = ?").param(id).update() > 0;
+    } catch (DataIntegrityViolationException e) {
+      throw inUse(e);
+    }
+  }
+
+  @Override
+  public void check() {
+    jdbc.sql("SELECT 1").query(Integer.class).single();
+  }
+
+  private static RuntimeException nameTaken(DataIntegrityViolationException e) {
+    if (SqlStates.is(e, SqlStates.UNIQUE_VIOLATION)) {
+      return new ConflictException("a category with this name already exists");
+    }
+    return e;
+  }
+
+  private static RuntimeException inUse(DataIntegrityViolationException e) {
+    if (SqlStates.is(e, SqlStates.FOREIGN_KEY_VIOLATION)) {
+      return new ConflictException("the category still has products");
+    }
+    return e;
+  }
+}

@@ -1,7 +1,9 @@
 {% if auth == "jwt" %}pub mod bcrypt_hasher;
 pub mod jwt_tokens;
-{% endif %}pub mod postgres_item_repository;
-{% if auth == "jwt" %}pub mod postgres_refresh_token_repository;
+{% endif %}{% if example == "catalog" %}pub mod postgres_category_repository;
+pub mod postgres_product_repository;
+{% else %}pub mod postgres_item_repository;
+{% endif %}{% if auth == "jwt" %}pub mod postgres_refresh_token_repository;
 pub mod postgres_user_repository;
 pub mod refresh_tokens;
 {% endif %}

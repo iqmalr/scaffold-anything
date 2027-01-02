@@ -1,0 +1,132 @@
+package {{ package_name }}.testsupport;
+
+import {{ package_name }}.entity.Category;
+import {{ package_name }}.entity.Product;
+import {{ package_name }}.exception.ConflictException;
+import {{ package_name }}.exception.ValidationException;
+import {{ package_name }}.model.request.CategoryRequest;
+import {{ package_name }}.model.request.ProductRequest;
+import {{ package_name }}.repository.CategoryRepository;
+import {{ package_name }}.repository.ProductRepository;
+import java.util.List;
+import java.util.Optional;
+import java.util.TreeMap;
+
+public class InMemoryCatalog {
+  private final TreeMap<Long, Category> categoryRows = new TreeMap<>();
+  private final TreeMap<Long, Product> productRows = new TreeMap<>();
+  private long nextCategoryId = 1;
+  private long nextProductId = 1;
+
+  public final CategoryRepository categories = new Categories();
+  public final ProductRepository products = new Products();
+
+  public void clear() {
+    categoryRows.clear();
+    productRows.clear();
+    nextCategoryId = 1;
+    nextProductId = 1;
+  }
+
+  private boolean nameTaken(String name, long exceptId) {
+    return categoryRows.values().stream()
+        .anyMatch(category -> category.name().equals(name) && category.id() != exceptId);
+  }
+
+  private final class Categories implements CategoryRepository {
+    @Override
+    public Category create(CategoryRequest category) {
+      if (nameTaken(category.name(), 0)) {
+        throw new ConflictException("a category with this name already exists");
+      }
+      var created = new Category(nextCategoryId++, category.name());
+      categoryRows.put(created.id(), created);
+      return created;
+    }
+
+    @Override
+    public List<Category> list(long limit, long offset) {
+      return categoryRows.values().stream().skip(offset).limit(limit).toList();
+    }
+
+    @Override
+    public Optional<Category> get(long id) {
+      return Optional.ofNullable(categoryRows.get(id));
+    }
+
+    @Override
+    public Optional<Category> replace(long id, CategoryRequest category) {
+      if (!categoryRows.containsKey(id)) {
+        return Optional.empty();
+      }
+      if (nameTaken(category.name(), id)) {
+        throw new ConflictException("a category with this name already exists");
+      }
+      var replaced = new Category(id, category.name());
+      categoryRows.put(id, replaced);
+      return Optional.of(replaced);
+    }
+
+    @Override
+    public boolean delete(long id) {
+      if (productRows.values().stream().anyMatch(product -> product.categoryId() == id)) {
+        throw new ConflictException("the category still has products");
+      }
+      return categoryRows.remove(id) != null;
+    }
+
+    @Override
+    public void check() {}
+  }
+
+  private final class Products implements ProductRepository {
+    @Override
+    public Product create(ProductRequest product) {
+      requireCategory(product);
+      var created = row(nextProductId++, product);
+      productRows.put(created.id(), created);
+      return created;
+    }
+
+    @Override
+    public List<Product> list(Long categoryId, long limit, long offset) {
+      return productRows.values().stream()
+          .filter(product -> categoryId == null || product.categoryId() == categoryId)
+          .skip(offset)
+          .limit(limit)
+          .toList();
+    }
+
+    @Override
+    public Optional<Product> get(long id) {
+      return Optional.ofNullable(productRows.get(id));
+    }
+
+    @Override
+    public Optional<Product> replace(long id, ProductRequest product) {
+      if (!productRows.containsKey(id)) {
+        return Optional.empty();
+      }
+      requireCategory(product);
+      var replaced = row(id, product);
+      productRows.put(id, replaced);
+      return Optional.of(replaced);
+    }
+
+    @Override
+    public boolean delete(long id) {
+      return productRows.remove(id) != null;
+    }
+
+    private void requireCategory(ProductRequest product) {
+      if (!categoryRows.containsKey(product.categoryId())) {
+        throw new ValidationException("category_id does not exist");
+      }
+    }
+
+    private Product row(long id, ProductRequest product) {
+      return new Product(
+          id, product.categoryId(), product.name(), product.description(), product.priceCents());
+    }
+  }
+}
