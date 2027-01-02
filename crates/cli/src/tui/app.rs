@@ -1236,6 +1236,33 @@ mod tests {
     }
 
     #[test]
+    fn go_offers_the_echo_framework_for_both_architectures_and_the_command_gives_the_same_files() {
+        for architecture in ["clean", "mvc"] {
+            let mut app = App::new(
+                State::new(&RawConfig {
+                    architecture: Some(architecture.into()),
+                    stack: Some(sany_core::RawStack {
+                        language: Some("go".into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                PathBuf::from("."),
+            );
+            focus_on(&mut app, "stack.framework");
+            press(&mut app, KeyCode::Right);
+            let ready = app.state.preview.ready.as_ref().unwrap();
+            assert!(app.state.preview.issues.is_empty(), "{architecture}");
+            assert!(
+                ready.command.contains("--framework echo"),
+                "{architecture}: {}",
+                ready.command
+            );
+            assert_eq!(files_of_printed_command(&ready.command), ready.files);
+        }
+    }
+
+    #[test]
     fn every_language_offers_mvc_with_jwt_and_the_command_gives_the_same_files() {
         for language in ["rust", "go", "java"] {
             let mut app = App::new(

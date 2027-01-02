@@ -125,7 +125,9 @@ mod tests {
         assert_eq!(reg.schema_version, "1");
         for (field, values) in &reg.dimensions {
             let defaults = values.values().filter(|v| v.default).count();
-            assert!(defaults <= 1, "{field} has more than one default");
+            if field != "stack.framework" {
+                assert!(defaults <= 1, "{field} has more than one default");
+            }
         }
         for (field, values) in &reg.dimensions {
             for (value, info) in values {
@@ -163,6 +165,33 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn every_language_has_exactly_one_default_framework() {
+        let reg = registry();
+        let mut by_language: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for combo in &reg.combinations {
+            let one = |field: &str| match combo.values.get(field) {
+                Some(Values::One(v)) => v.clone(),
+                other => panic!("{}: {field} is {other:?}", combo.id),
+            };
+            by_language
+                .entry(one("stack.language"))
+                .or_default()
+                .insert(one("stack.framework"));
+        }
+        for (language, frameworks) in by_language {
+            let defaults: Vec<&String> = frameworks
+                .iter()
+                .filter(|f| reg.dimensions["stack.framework"][f.as_str()].default)
+                .collect();
+            assert_eq!(
+                defaults.len(),
+                1,
+                "{language}: {defaults:?} of {frameworks:?}"
+            );
         }
     }
 

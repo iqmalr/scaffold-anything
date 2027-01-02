@@ -22,8 +22,9 @@ dimensions:
     latest: { status: supported, default: true }
   stack.framework:
     axum: { status: supported, default: true }
-    gin: { status: supported }
-    spring-boot: { status: supported }
+    gin: { status: supported, default: true }
+    echo: { status: supported }
+    spring-boot: { status: supported, default: true }
   stack.build_tool:
     cargo: { status: supported }
     go: { status: supported }
@@ -374,6 +375,186 @@ combinations:
       communication: [rest]
       stack.language: go
       stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-clean-minimal
+    template: go/echo
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: minimal
+      auth: none
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-clean-crud
+    template: go/echo
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: crud
+      auth: none
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-clean-minimal-jwt
+    template: go/echo
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-clean-crud-jwt
+    template: go/echo
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: crud
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-clean-catalog
+    template: go/echo
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-clean-catalog-jwt
+    template: go/echo
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-mvc-minimal
+    template: go/echo-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: minimal
+      auth: none
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-mvc-crud
+    template: go/echo-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: crud
+      auth: none
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-mvc-minimal-jwt
+    template: go/echo-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: minimal
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-mvc-crud-jwt
+    template: go/echo-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: crud
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-mvc-catalog
+    template: go/echo-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: go-echo-postgres-pgx-mvc-catalog-jwt
+    template: go/echo-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: echo
       stack.database: postgres
       stack.data_access: pgx
       stack.build_tool: go

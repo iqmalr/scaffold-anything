@@ -656,5 +656,49 @@
     "expect": {
       "ask": true
     }
+  },
+  {
+    "request": "Go backend with the Echo framework",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "framework": "echo"
+      }
+    },
+    "expect": {
+      "combination": "go-echo-postgres-pgx-clean-minimal"
+    }
+  },
+  {
+    "request": "Echo MVC API in Go with products and categories and JWT login",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "go",
+        "framework": "echo"
+      },
+      "architecture": "mvc",
+      "example": "catalog",
+      "auth": "jwt"
+    },
+    "expect": {
+      "combination": "go-echo-postgres-pgx-mvc-catalog-jwt"
+    }
+  },
+  {
+    "request": "Rust API with the Echo framework",
+    "config": {
+      "project_name": "demo-api",
+      "stack": {
+        "language": "rust",
+        "framework": "echo"
+      }
+    },
+    "expect": {
+      "refuse": {
+        "field": "",
+        "code": "unsupported_combination"
+      }
+    }
   }
 ]

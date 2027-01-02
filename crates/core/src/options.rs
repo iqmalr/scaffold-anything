@@ -220,7 +220,13 @@ mod tests {
 
         partial.set("stack.language", vec!["go".into()]).unwrap();
         let o = options(&partial, "stack.framework").unwrap();
-        assert_eq!(values(&o), [("gin", Status::Supported, true)]);
+        assert_eq!(
+            values(&o),
+            [
+                ("echo", Status::Supported, false),
+                ("gin", Status::Supported, true)
+            ]
+        );
         let o = options(&partial, "stack.data_access").unwrap();
         assert_eq!(values(&o), [("pgx", Status::Supported, true)]);
     }

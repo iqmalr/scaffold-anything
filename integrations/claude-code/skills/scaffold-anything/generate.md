@@ -7,7 +7,8 @@ Needed: a project name (ask if missing) and a parent directory (the current dire
    | The user says | Option |
    |---|---|
    | Rust, Axum | `--language rust` |
-   | Go, Golang, Gin | `--language go` |
+   | Go, Golang, Gin | `--language go` (Gin is the default Go framework) |
+   | Echo | `--language go --framework echo` |
    | Java, Spring, Spring Boot | `--language java` |
    | MVC, models and controllers | `--architecture mvc` (all languages, with or without JWT). `clean` is the default. |
    | Gradle, Maven | `--build-tool gradle` or `maven` (Java) |

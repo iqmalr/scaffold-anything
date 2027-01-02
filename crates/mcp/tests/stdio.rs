@@ -158,7 +158,7 @@ fn options_follow_the_partial_config() {
         .filter(|c| c["status"] == "supported")
         .map(|c| c["value"].as_str().unwrap())
         .collect();
-    assert_eq!(supported, ["gin"]);
+    assert_eq!(supported, ["echo", "gin"]);
 }
 
 #[test]
