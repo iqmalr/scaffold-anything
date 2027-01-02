@@ -19,6 +19,9 @@ import (
 	"{{ project_name }}/migrations"
 	"{{ project_name }}/models"
 	"{{ project_name }}/routes"
+{%- if auth == "jwt" %}
+	"{{ project_name }}/utils"
+{%- endif %}
 )
 
 const shutdownTimeout = 10 * time.Second
@@ -51,8 +54,25 @@ func run() error {
 		return fmt.Errorf("cannot apply migrations: %w", err)
 	}
 
-	server := &http.Server{
+{% if auth == "jwt" %}	tokens := utils.NewJWTTokens(cfg.JWT.Secret, cfg.JWT.AccessTTL)
+	auth, err := models.NewAuthService(models.AuthDependencies{
+		Users:         models.NewUserStore(pool),
+		Hasher:        utils.NewBcryptHasher(utils.DefaultBcryptCost),
+		Tokens:        tokens,
+		RefreshTokens: utils.RefreshTokens{},
+		RefreshStore:  models.NewRefreshTokenStore(pool),
+		RefreshTTL:    cfg.JWT.RefreshTTL,
+	})
+	if err != nil {
+		return err
+	}
+
+{% endif %}	server := &http.Server{
+{%- if auth == "jwt" %}
+		Handler:           routes.SetupRouter(models.NewStore(pool), auth, tokens),
+{%- else %}
 		Handler:           routes.SetupRouter(models.NewStore(pool)),
+{%- endif %}
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

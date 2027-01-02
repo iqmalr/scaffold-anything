@@ -1,0 +1,246 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use {{ crate_name }}::models::auth::AuthDependencies;
+use {{ crate_name }}::models::auth::AuthService;
+use {{ crate_name }}::models::auth::RefreshTokenStorage;
+use {{ crate_name }}::models::auth::UserStorage;
+use {{ crate_name }}::models::item::Store;
+use {{ crate_name }}::models::refresh_token_store::RefreshTokenStore;
+use {{ crate_name }}::models::user_store::UserStore;
+use {{ crate_name }}::routes::router;
+use {{ crate_name }}::utils::bcrypt::BcryptHasher;
+use {{ crate_name }}::utils::jwt::JwtTokens;
+use {{ crate_name }}::utils::refresh_tokens::RandomRefreshTokens;
+
+const SECRET: &[u8] = b"test-secret-0123456789-abcdefghijklmnop";
+
+async fn app(pool: PgPool) -> Router {
+    let tokens = Arc::new(JwtTokens::new(SECRET, Duration::from_secs(900)));
+    let auth = AuthService::new(AuthDependencies {
+        users: Arc::new(UserStore::new(pool.clone())),
+        hasher: BcryptHasher::new(4),
+        tokens: tokens.clone(),
+        refresh_store: Arc::new(RefreshTokenStore::new(pool.clone())),
+        refresh_ttl: Duration::from_secs(3600),
+    })
+    .await
+    .unwrap();
+    router(Store::new(pool), auth, tokens)
+}
+
+async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    authorization: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(value) = authorization {
+        builder = builder.header(header::AUTHORIZATION, value);
+    }
+    let body = match body {
+        Some(v) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+            Body::from(v.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (
+        status,
+        if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap()
+        },
+    )
+}
+
+fn credentials(email: &str, password: &str) -> Option<Value> {
+    Some(json!({"email": email, "password": password}))
+}
+
+async fn login(app: &Router, email: &str, password: &str) -> Value {
+    let (status, session) = call(
+        app,
+        "POST",
+        "/api/v1/auth/login",
+        credentials(email, password),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    session
+}
+
+#[sqlx::test]
+#[ignore = "needs DATABASE_URL"]
+async fn register_login_and_the_protected_routes_against_postgres(pool: PgPool) {
+    let app = app(pool).await;
+
+    let (status, user) = call(
+        &app,
+        "POST",
+        "/api/v1/auth/register",
+        credentials("Ann@Example.com", "password1"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(user["email"], "ann@example.com");
+
+    let (status, body) = call(
+        &app,
+        "POST",
+        "/api/v1/auth/register",
+        credentials("ANN@example.com", "password2"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "email_taken");
+
+    for attempt in [
+        ("ann@example.com", "wrong-password"),
+        ("bob@example.com", "password1"),
+    ] {
+        let (status, body) = call(
+            &app,
+            "POST",
+            "/api/v1/auth/login",
+            credentials(attempt.0, attempt.1),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body["error"]["code"], "invalid_credentials");
+    }
+
+    let (status, _) = call(&app, "GET", "/api/v1/items", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let session = login(&app, "ann@example.com", "password1").await;
+    let bearer = format!("Bearer {}", session["access_token"].as_str().unwrap());
+    let (status, body) = call(&app, "GET", "/api/v1/items", None, Some(&bearer)).await;
+    assert_eq!((status, body), (StatusCode::OK, json!([])));
+
+    let tampered = format!("{bearer}x");
+    let (status, _) = call(&app, "GET", "/api/v1/items", None, Some(&tampered)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+#[ignore = "needs DATABASE_URL"]
+async fn refresh_tokens_rotate_and_reuse_revokes_the_rest(pool: PgPool) {
+    let app = app(pool).await;
+    call(
+        &app,
+        "POST",
+        "/api/v1/auth/register",
+        credentials("ann@example.com", "password1"),
+        None,
+    )
+    .await;
+
+    let first = login(&app, "ann@example.com", "password1").await;
+    let other_device = login(&app, "ann@example.com", "password1").await;
+
+    let (status, second) = call(
+        &app,
+        "POST",
+        "/api/v1/auth/refresh",
+        Some(json!({"refresh_token": first["refresh_token"]})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(second["refresh_token"], first["refresh_token"]);
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/v1/auth/refresh",
+        Some(json!({"refresh_token": first["refresh_token"]})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    for token in [&second, &other_device] {
+        let (status, _) = call(
+            &app,
+            "POST",
+            "/api/v1/auth/refresh",
+            Some(json!({"refresh_token": token["refresh_token"]})),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[sqlx::test]
+#[ignore = "needs DATABASE_URL"]
+async fn logout_revokes_the_refresh_token(pool: PgPool) {
+    let app = app(pool).await;
+    call(
+        &app,
+        "POST",
+        "/api/v1/auth/register",
+        credentials("ann@example.com", "password1"),
+        None,
+    )
+    .await;
+    let session = login(&app, "ann@example.com", "password1").await;
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/v1/auth/logout",
+        Some(json!({"refresh_token": session["refresh_token"]})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        "/api/v1/auth/refresh",
+        Some(json!({"refresh_token": session["refresh_token"]})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test]
+#[ignore = "needs DATABASE_URL"]
+async fn an_expired_refresh_token_is_refused(pool: PgPool) {
+    let users = UserStore::new(pool.clone());
+    let store = RefreshTokenStore::new(pool);
+    let user = users.create("ann@example.com", "hash").await.unwrap();
+    let (_, hash) = RandomRefreshTokens.generate().unwrap();
+    store
+        .save(user.id, &hash, Duration::from_millis(1))
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(store.consume(&hash).await.is_err());
+}

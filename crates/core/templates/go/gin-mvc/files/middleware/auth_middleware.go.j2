@@ -1,0 +1,31 @@
+package middleware
+
+import (
+	"log/slog"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"{{ project_name }}/utils"
+)
+
+type TokenVerifier interface {
+	Verify(token string) (userID int64, err error)
+}
+
+func RequireToken(verifier TokenVerifier) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		scheme, token, found := strings.Cut(c.GetHeader("Authorization"), " ")
+		token = strings.TrimSpace(token)
+		if !found || !strings.EqualFold(scheme, "Bearer") || token == "" {
+			utils.Unauthorized(c)
+			return
+		}
+		if _, err := verifier.Verify(token); err != nil {
+			slog.Debug("token rejected", "error", err)
+			utils.Unauthorized(c)
+			return
+		}
+		c.Next()
+	}
+}

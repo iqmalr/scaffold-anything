@@ -1,0 +1,72 @@
+use axum::Json;
+use axum::extract::{FromRequest, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::{Deserialize, Serialize};
+
+use super::error::ApiError;
+use crate::models::auth::{AuthService, Credentials, Session, User};
+
+#[derive(FromRequest)]
+#[from_request(via(axum::Json), rejection(ApiError))]
+pub struct AuthJson<T>(T);
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RefreshRequest {
+    #[serde(default)]
+    refresh_token: String,
+}
+
+#[derive(Serialize)]
+struct TokenResponse {
+    access_token: String,
+    token_type: &'static str,
+    expires_in: u64,
+    refresh_token: String,
+}
+
+impl IntoResponse for Session {
+    fn into_response(self) -> Response {
+        let body = TokenResponse {
+            access_token: self.access_token,
+            token_type: "Bearer",
+            expires_in: self.expires_in.as_secs(),
+            refresh_token: self.refresh_token,
+        };
+        let mut response = Json(body).into_response();
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        response
+    }
+}
+
+pub async fn register(
+    State(auth): State<AuthService>,
+    AuthJson(credentials): AuthJson<Credentials>,
+) -> Result<(StatusCode, Json<User>), ApiError> {
+    Ok((StatusCode::CREATED, Json(auth.register(credentials).await?)))
+}
+
+pub async fn login(
+    State(auth): State<AuthService>,
+    AuthJson(credentials): AuthJson<Credentials>,
+) -> Result<Session, ApiError> {
+    Ok(auth.login(credentials).await?)
+}
+
+pub async fn refresh(
+    State(auth): State<AuthService>,
+    AuthJson(request): AuthJson<RefreshRequest>,
+) -> Result<Session, ApiError> {
+    Ok(auth.refresh(&request.refresh_token).await?)
+}
+
+pub async fn logout(
+    State(auth): State<AuthService>,
+    AuthJson(request): AuthJson<RefreshRequest>,
+) -> Result<StatusCode, ApiError> {
+    auth.logout(&request.refresh_token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}

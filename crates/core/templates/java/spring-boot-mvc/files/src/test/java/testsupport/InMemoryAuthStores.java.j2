@@ -1,0 +1,68 @@
+package {{ package_name }}.testsupport;
+
+import {{ package_name }}.entity.Account;
+import {{ package_name }}.entity.User;
+import {{ package_name }}.exception.EmailTakenException;
+import {{ package_name }}.exception.UnauthorizedException;
+import {{ package_name }}.repository.RefreshTokenRepository;
+import {{ package_name }}.repository.UserRepository;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+public final class InMemoryAuthStores {
+  private InMemoryAuthStores() {}
+
+  public static class Users implements UserRepository {
+    private final List<Account> accounts = new ArrayList<>();
+
+    @Override
+    public User create(String email, String passwordHash) {
+      if (accounts.stream().anyMatch(a -> a.user().email().equals(email))) {
+        throw new EmailTakenException();
+      }
+      var user = new User(accounts.size() + 1L, email);
+      accounts.add(new Account(user, passwordHash));
+      return user;
+    }
+
+    @Override
+    public Optional<Account> findByEmail(String email) {
+      return accounts.stream().filter(a -> a.user().email().equals(email)).findFirst();
+    }
+  }
+
+  public static class RefreshTokens implements RefreshTokenRepository {
+    private final Map<String, long[]> stored = new HashMap<>();
+
+    @Override
+    public void save(long userId, String hash, Duration ttl) {
+      stored.put(hash, new long[] {userId, 0});
+    }
+
+    @Override
+    public long consume(String hash) {
+      var entry = stored.get(hash);
+      if (entry == null) {
+        throw new UnauthorizedException();
+      }
+      if (entry[1] == 0) {
+        entry[1] = 1;
+        return entry[0];
+      }
+      stored.values().stream().filter(e -> e[0] == entry[0]).forEach(e -> e[1] = 1);
+      throw new UnauthorizedException();
+    }
+
+    @Override
+    public void revoke(String hash) {
+      var entry = stored.get(hash);
+      if (entry != null) {
+        entry[1] = 1;
+      }
+    }
+  }
+}

@@ -1,0 +1,138 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use {{ crate_name }}::models::auth::{AuthDependencies, AuthService, Credentials};
+use {{ crate_name }}::models::error::ModelError;
+use {{ crate_name }}::models::memory_auth::{MemoryRefreshStore, MemoryUserStore};
+use {{ crate_name }}::utils::bcrypt::BcryptHasher;
+use {{ crate_name }}::utils::jwt::JwtTokens;
+
+async fn service(refresh_ttl: Duration) -> AuthService {
+    AuthService::new(AuthDependencies {
+        users: Arc::new(MemoryUserStore::default()),
+        hasher: BcryptHasher::new(4),
+        tokens: Arc::new(JwtTokens::new(
+            b"test-secret-0123456789-abcdefghijklmnop",
+            Duration::from_secs(900),
+        )),
+        refresh_store: Arc::new(MemoryRefreshStore::default()),
+        refresh_ttl,
+    })
+    .await
+    .unwrap()
+}
+
+fn credentials(email: &str, password: &str) -> Credentials {
+    serde_json::from_value(serde_json::json!({"email": email, "password": password})).unwrap()
+}
+
+#[tokio::test]
+async fn register_then_login_returns_a_session() {
+    let auth = service(Duration::from_secs(3600)).await;
+    let user = auth
+        .register(credentials(" Ann@Example.com", "password1"))
+        .await
+        .unwrap();
+    assert_eq!(user.email, "ann@example.com");
+    let session = auth
+        .login(credentials("ANN@example.com", "password1"))
+        .await
+        .unwrap();
+    assert_eq!(session.expires_in, Duration::from_secs(900));
+    assert_eq!(session.access_token.split('.').count(), 3);
+}
+
+#[tokio::test]
+async fn register_twice_is_email_taken() {
+    let auth = service(Duration::from_secs(3600)).await;
+    auth.register(credentials("ann@example.com", "password1"))
+        .await
+        .unwrap();
+    let again = auth
+        .register(credentials("Ann@example.com", "password2"))
+        .await;
+    assert!(matches!(again, Err(ModelError::EmailTaken)));
+}
+
+#[tokio::test]
+async fn register_validates_before_anything_else() {
+    let auth = service(Duration::from_secs(3600)).await;
+    let result = auth.register(credentials("nope", "password1")).await;
+    assert!(matches!(result, Err(ModelError::Validation(_))));
+}
+
+#[tokio::test]
+async fn wrong_password_and_unknown_email_look_the_same() {
+    let auth = service(Duration::from_secs(3600)).await;
+    auth.register(credentials("ann@example.com", "password1"))
+        .await
+        .unwrap();
+    for attempt in [
+        credentials("ann@example.com", "wrong-password"),
+        credentials("bob@example.com", "password1"),
+    ] {
+        assert!(matches!(
+            auth.login(attempt).await,
+            Err(ModelError::InvalidCredentials)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn a_refresh_token_works_once_and_reuse_revokes_the_rest() {
+    let auth = service(Duration::from_secs(3600)).await;
+    auth.register(credentials("ann@example.com", "password1"))
+        .await
+        .unwrap();
+    let first = auth
+        .login(credentials("ann@example.com", "password1"))
+        .await
+        .unwrap();
+    let second = auth.refresh(&first.refresh_token).await.unwrap();
+    assert_ne!(first.refresh_token, second.refresh_token);
+
+    assert!(matches!(
+        auth.refresh(&first.refresh_token).await,
+        Err(ModelError::Unauthorized)
+    ));
+    assert!(matches!(
+        auth.refresh(&second.refresh_token).await,
+        Err(ModelError::Unauthorized)
+    ));
+}
+
+#[tokio::test]
+async fn an_expired_or_unknown_refresh_token_is_refused() {
+    let auth = service(Duration::ZERO).await;
+    auth.register(credentials("ann@example.com", "password1"))
+        .await
+        .unwrap();
+    let session = auth
+        .login(credentials("ann@example.com", "password1"))
+        .await
+        .unwrap();
+    for token in [session.refresh_token.as_str(), "never-issued", ""] {
+        assert!(matches!(
+            auth.refresh(token).await,
+            Err(ModelError::Unauthorized)
+        ));
+    }
+}
+
+#[tokio::test]
+async fn logout_revokes_the_refresh_token_and_ignores_unknown_ones() {
+    let auth = service(Duration::from_secs(3600)).await;
+    auth.register(credentials("ann@example.com", "password1"))
+        .await
+        .unwrap();
+    let session = auth
+        .login(credentials("ann@example.com", "password1"))
+        .await
+        .unwrap();
+    auth.logout(&session.refresh_token).await.unwrap();
+    auth.logout("never-issued").await.unwrap();
+    assert!(matches!(
+        auth.refresh(&session.refresh_token).await,
+        Err(ModelError::Unauthorized)
+    ));
+}

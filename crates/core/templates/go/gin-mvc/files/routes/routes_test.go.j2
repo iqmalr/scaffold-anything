@@ -6,14 +6,18 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
+{% if auth != "jwt" %}
 	"{{ project_name }}/models"
 	"{{ project_name }}/routes"
-)
+{% endif %})
 
 func call(t *testing.T, method, uri, body string) (int, map[string]any) {
 	t.Helper()
+{%- if auth == "jwt" %}
+	app := newSignedInApp(t)
+{%- else %}
 	app := routes.SetupRouter(models.NewStore(nil))
+{%- endif %}
 	request := httptest.NewRequest(method, uri, strings.NewReader(body))
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")

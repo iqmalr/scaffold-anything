@@ -22,3 +22,10 @@ func RespondError(c *gin.Context, status int, code, message string) {
 func InvalidRequest(c *gin.Context, message string) {
 	RespondError(c, http.StatusBadRequest, "invalid_request", message)
 }
+{%- if auth == "jwt" %}
+
+func Unauthorized(c *gin.Context) {
+	c.Header("WWW-Authenticate", "Bearer")
+	RespondError(c, http.StatusUnauthorized, "unauthorized", "missing, invalid or expired token")
+}
+{%- endif %}

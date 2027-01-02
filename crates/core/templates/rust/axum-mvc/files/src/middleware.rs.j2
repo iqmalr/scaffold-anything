@@ -1,0 +1,33 @@
+use std::sync::Arc;
+
+use axum::extract::{Request, State};
+use axum::http::header;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+
+use crate::controllers::error::ApiError;
+use crate::utils::jwt::JwtTokens;
+
+pub async fn require_token(
+    State(tokens): State<Arc<JwtTokens>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let header = request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    let token = match header.split_once(' ') {
+        Some((scheme, token)) if scheme.eq_ignore_ascii_case("Bearer") => token.trim(),
+        _ => "",
+    };
+    if token.is_empty() {
+        return ApiError::unauthorized().into_response();
+    }
+    if let Err(reason) = tokens.verify(token) {
+        tracing::debug!(reason, "token rejected");
+        return ApiError::unauthorized().into_response();
+    }
+    next.run(request).await
+}

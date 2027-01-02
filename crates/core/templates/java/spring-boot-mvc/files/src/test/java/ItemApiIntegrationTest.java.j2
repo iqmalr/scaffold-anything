@@ -1,4 +1,108 @@
-package {{ package_name }};
+{% if auth == "jwt" %}package {{ package_name }};
+
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@Tag("integration")
+@SpringBootTest(properties = "JWT_SECRET=integration-test-secret-0123456789-abcdef")
+@AutoConfigureMockMvc
+class ItemApiIntegrationTest {
+  private final ObjectMapper json = new ObjectMapper();
+
+  @Autowired private MockMvc mvc;
+
+  private ResultActions send(String path, String body) throws Exception {
+    return mvc.perform(
+        post("/api/v1/auth/" + path).contentType(MediaType.APPLICATION_JSON).content(body));
+  }
+
+  private JsonNode body(ResultActions result) throws Exception {
+    return json.readTree(result.andReturn().getResponse().getContentAsString());
+  }
+
+  private static String credentials(String email) {
+    return "{\"email\":\"" + email + "\",\"password\":\"password1\"}";
+  }
+
+  private static String refreshBody(String token) {
+    return "{\"refresh_token\":\"" + token + "\"}";
+  }
+
+  @Test
+  void registersLogsInAndStoresItemsInPostgres() throws Exception {
+    var email = UUID.randomUUID() + "@example.com";
+    send("register", credentials(email))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.email").value(email));
+    send("register", credentials(email.toUpperCase()))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error.code").value("email_taken"));
+    send("login", credentials(email).replace("password1", "wrong-password"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error.code").value("invalid_credentials"));
+
+    var session = body(send("login", credentials(email)).andExpect(status().isOk()));
+    var bearer = "Bearer " + session.get("access_token").asString();
+
+    mvc.perform(get("/api/v1/items")).andExpect(status().isUnauthorized());
+    mvc.perform(
+            post("/api/v1/items")
+                .header("Authorization", bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"pen\"}"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.id").isNumber());
+    mvc.perform(get("/api/v1/items").header("Authorization", bearer))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$").isArray());
+    mvc.perform(get("/ready")).andExpect(status().isOk());
+  }
+
+  @Test
+  void rotatesRefreshTokensAndRevokesTheFamilyOnReuse() throws Exception {
+    var email = UUID.randomUUID() + "@example.com";
+    send("register", credentials(email)).andExpect(status().isCreated());
+    var first = body(send("login", credentials(email)).andExpect(status().isOk()));
+    var firstToken = first.get("refresh_token").asString();
+
+    var second = body(send("refresh", refreshBody(firstToken)).andExpect(status().isOk()));
+    var secondToken = second.get("refresh_token").asString();
+    assertNotEquals(firstToken, secondToken);
+
+    send("refresh", refreshBody(firstToken))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error.code").value("unauthorized"));
+    send("refresh", refreshBody(secondToken)).andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void logoutRevokesTheRefreshToken() throws Exception {
+    var email = UUID.randomUUID() + "@example.com";
+    send("register", credentials(email)).andExpect(status().isCreated());
+    var session = body(send("login", credentials(email)).andExpect(status().isOk()));
+    var token = session.get("refresh_token").asString();
+
+    send("logout", refreshBody(token)).andExpect(status().isNoContent());
+    send("logout", refreshBody("never-issued")).andExpect(status().isNoContent());
+    send("refresh", refreshBody(token)).andExpect(status().isUnauthorized());
+  }
+}
+{% else %}package {{ package_name }};
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -31,3 +135,4 @@ class ItemApiIntegrationTest {
     mvc.perform(get("/ready")).andExpect(status().isOk());
   }
 }
+{% endif %}

@@ -15,9 +15,16 @@ const module = "{{ project_name }}"
 var allowed = map[string][]string{
 	"models":      {"github.com/jackc/pgx/v5"},
 	"config":      {"github.com/jackc/pgx/v5"},
+{%- if auth == "jwt" %}
+	"utils":       {"github.com/gin-gonic/gin", "github.com/golang-jwt/jwt/v5", "golang.org/x/crypto"},
+	"controllers": {module + "/models", module + "/utils", "github.com/gin-gonic/gin"},
+	"middleware":  {module + "/models", module + "/utils", "github.com/gin-gonic/gin"},
+	"routes":      {module + "/controllers", module + "/middleware", module + "/models", module + "/utils", "github.com/gin-gonic/gin"},
+{%- else %}
 	"utils":       {"github.com/gin-gonic/gin"},
 	"controllers": {module + "/models", module + "/utils", "github.com/gin-gonic/gin"},
 	"routes":      {module + "/controllers", module + "/models", module + "/utils", "github.com/gin-gonic/gin"},
+{%- endif %}
 }
 
 func isStandardLibrary(path string) bool {

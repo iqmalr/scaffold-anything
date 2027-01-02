@@ -81,6 +81,10 @@ jobs:
           "$sany" create ci-go-mvc-crud --yes --language go --architecture mvc --example crud --dir "$RUNNER_TEMP"
           "$sany" create ci-java-mvc-jpa-gradle-crud --yes --language java --architecture mvc --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP"
           "$sany" create ci-java-mvc --yes --language java --architecture mvc --dir "$RUNNER_TEMP"
+          "$sany" create ci-rust-mvc-jwt --yes --language rust --architecture mvc --auth jwt --dir "$RUNNER_TEMP"
+          "$sany" create ci-go-mvc-crud-jwt --yes --language go --architecture mvc --auth jwt --example crud --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-mvc-jwt --yes --language java --architecture mvc --auth jwt --dir "$RUNNER_TEMP"
+          "$sany" create ci-java-mvc-jpa-gradle-crud-jwt --yes --language java --architecture mvc --auth jwt --build-tool gradle --data-access jpa --example crud --dir "$RUNNER_TEMP"
           "$sany" create ci-java-jpa-gradle-crud-jwt --yes --language java --build-tool gradle --data-access jpa --example crud --auth jwt --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/again"
           "$sany" create ci-java-sample --yes --language java --dir "$RUNNER_TEMP/again"
@@ -162,6 +166,10 @@ jobs:
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_mvc_check'
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_mvc_check'
           PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_mvc_jpa_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE rust_mvc_jwt_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE go_mvc_crud_jwt_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_mvc_jwt_check'
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE java_mvc_jpa_crud_jwt_check'
       - name: Verify the Java project on the newest LTS
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_check
@@ -200,6 +208,22 @@ jobs:
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_mvc_jpa_check
         run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-mvc-jpa-gradle-crud"
+      - name: Verify the Rust project with the mvc architecture and JWT
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rust_mvc_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-rust-mvc-jwt"
+      - name: Verify the Go project with the mvc architecture, JWT and the crud example
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/go_mvc_crud_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-go-mvc-crud-jwt"
+      - name: Verify the Java project with the mvc architecture and JWT
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_mvc_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-mvc-jwt"
+      - name: Verify the Java project with the mvc architecture, JWT, JPA, Gradle and crud
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/java_mvc_jpa_crud_jwt_check
+        run: scripts/check-project.sh "$RUNNER_TEMP/ci-java-mvc-jpa-gradle-crud-jwt"
 
   docker-delivery:
     runs-on: ubuntu-latest
@@ -221,6 +245,12 @@ jobs:
             args: --language go --architecture mvc --example crud
           - name: java-mvc-gradle-jpa-crud
             args: --language java --architecture mvc --build-tool gradle --data-access jpa --example crud
+          - name: rust-mvc-jwt-crud
+            args: --language rust --architecture mvc --auth jwt --example crud
+          - name: go-mvc-jwt-crud
+            args: --language go --architecture mvc --auth jwt --example crud
+          - name: java-mvc-jwt-crud
+            args: --language java --architecture mvc --auth jwt --example crud
           - name: java-maven
             args: --language java
           - name: java-jwt-crud

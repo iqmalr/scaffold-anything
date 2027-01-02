@@ -1,0 +1,297 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use {{ crate_name }}::models::auth::{AuthDependencies, AuthService};
+use {{ crate_name }}::models::item::Store;
+use {{ crate_name }}::models::memory_auth::{MemoryRefreshStore, MemoryUserStore};
+use {{ crate_name }}::routes::router;
+use {{ crate_name }}::utils::bcrypt::BcryptHasher;
+use {{ crate_name }}::utils::jwt::JwtTokens;
+
+const SECRET: &[u8] = b"test-secret-0123456789-abcdefghijklmnop";
+
+fn tokens() -> Arc<JwtTokens> {
+    Arc::new(JwtTokens::new(SECRET, Duration::from_secs(900)))
+}
+
+async fn app() -> Router {
+    let auth = AuthService::new(AuthDependencies {
+        users: Arc::new(MemoryUserStore::default()),
+        hasher: BcryptHasher::new(4),
+        tokens: tokens(),
+        refresh_store: Arc::new(MemoryRefreshStore::default()),
+        refresh_ttl: Duration::from_secs(3600),
+    })
+    .await
+    .unwrap();
+    let pool = PgPool::connect_lazy("postgres://localhost/unused").unwrap();
+    router(Store::new(pool), auth, tokens())
+}
+
+async fn call_with(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+    authorization: Option<&str>,
+) -> (StatusCode, Value) {
+    let mut builder = Request::builder().method(method).uri(uri);
+    if let Some(value) = authorization {
+        builder = builder.header(header::AUTHORIZATION, value);
+    }
+    let body = match body {
+        Some(v) => {
+            builder = builder.header(header::CONTENT_TYPE, "application/json");
+            Body::from(v.to_string())
+        }
+        None => Body::empty(),
+    };
+    let response = app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let json = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    (status, json)
+}
+
+fn credentials(email: &str, password: &str) -> Option<Value> {
+    Some(json!({"email": email, "password": password}))
+}
+
+#[tokio::test]
+async fn item_routes_need_a_valid_bearer_token() {
+    let app = app().await;
+    let valid = tokens().issue(1).unwrap().0;
+    let rejected = [
+        None,
+        Some(String::new()),
+        Some("Bearer".to_string()),
+        Some("Bearer ".to_string()),
+        Some(format!("Basic {valid}")),
+        Some("Bearer nonsense".to_string()),
+        Some(valid.clone()),
+        Some(format!("Bearer {valid}x")),
+    ];
+    for authorization in rejected {
+        let (status, body) =
+            call_with(&app, "GET", "/api/v1/items", None, authorization.as_deref()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{authorization:?}");
+        assert_eq!(body["error"]["code"], "unauthorized");
+    }
+    for scheme in ["Bearer", "bearer"] {
+        let (status, body) = call_with(
+            &app,
+            "POST",
+            "/api/v1/items",
+            Some(json!({"name": " "})),
+            Some(&format!("{scheme} {valid}")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "validation_failed");
+    }
+}
+
+#[tokio::test]
+async fn a_token_signed_with_another_secret_or_expired_is_refused() {
+    let app = app().await;
+    let other = JwtTokens::new(
+        b"another-secret-0123456789-abcdefghijk",
+        Duration::from_secs(900),
+    );
+    let expired = JwtTokens::new(SECRET, Duration::ZERO);
+    for token in [other.issue(1).unwrap().0, expired.issue(1).unwrap().0] {
+        let (status, _) = call_with(
+            &app,
+            "GET",
+            "/api/v1/items",
+            None,
+            Some(&format!("Bearer {token}")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn an_unauthorized_response_carries_the_bearer_challenge() {
+    let response = app()
+        .await
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/items")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(response.headers()[header::WWW_AUTHENTICATE], "Bearer");
+}
+
+#[tokio::test]
+async fn public_routes_and_unknown_routes_skip_the_token_check() {
+    let app = app().await;
+    for (method, uri, expected) in [
+        ("GET", "/health", StatusCode::OK),
+        ("GET", "/nope", StatusCode::NOT_FOUND),
+        ("PATCH", "/api/v1/items", StatusCode::METHOD_NOT_ALLOWED),
+    ] {
+        let (status, _) = call_with(&app, method, uri, None, None).await;
+        assert_eq!(status, expected, "{method} {uri}");
+    }
+}
+
+#[tokio::test]
+async fn register_login_refresh_and_logout() {
+    let app = app().await;
+    let (status, user) = call_with(
+        &app,
+        "POST",
+        "/api/v1/auth/register",
+        credentials("Ann@Example.com", "password1"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(user, json!({"id": 1, "email": "ann@example.com"}));
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/v1/auth/login")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({"email": "ann@example.com", "password": "password1"}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    let session: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(session["token_type"], "Bearer");
+    assert_eq!(session["expires_in"], 900);
+    let refresh_token = session["refresh_token"].as_str().unwrap().to_string();
+
+    let (status, renewed) = call_with(
+        &app,
+        "POST",
+        "/api/v1/auth/refresh",
+        Some(json!({"refresh_token": refresh_token})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_ne!(renewed["refresh_token"], session["refresh_token"]);
+
+    let (status, body) = call_with(
+        &app,
+        "POST",
+        "/api/v1/auth/refresh",
+        Some(json!({"refresh_token": refresh_token})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"]["code"], "unauthorized");
+
+    let (status, _) = call_with(
+        &app,
+        "POST",
+        "/api/v1/auth/logout",
+        Some(json!({"refresh_token": "never-issued"})),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn auth_errors_use_the_api_format() {
+    let app = app().await;
+    let post = |uri: &'static str, body: Option<Value>| {
+        let app = app.clone();
+        async move { call_with(&app, "POST", uri, body, None).await }
+    };
+
+    let (status, body) = post("/api/v1/auth/register", credentials("nope", "password1")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "validation_failed");
+
+    let (status, body) = post(
+        "/api/v1/auth/register",
+        credentials("ann@example.com", "short"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "validation_failed");
+
+    post(
+        "/api/v1/auth/register",
+        credentials("ann@example.com", "password1"),
+    )
+    .await;
+    let (status, body) = post(
+        "/api/v1/auth/register",
+        credentials("ANN@example.com", "password2"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "email_taken");
+
+    for attempt in [
+        credentials("ann@example.com", "wrong-password"),
+        credentials("bob@example.com", "password1"),
+    ] {
+        let (status, body) = post("/api/v1/auth/login", attempt).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body["error"]["code"], "invalid_credentials");
+    }
+
+    let (status, body) = post(
+        "/api/v1/auth/login",
+        Some(json!({"email": "ann@example.com", "password": "password1", "admin": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "invalid_request");
+
+    let (status, body) = post("/api/v1/auth/refresh", Some(json!({}))).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(body["error"]["code"], "unauthorized");
+}
+
+#[tokio::test]
+async fn auth_routes_refuse_a_body_over_64_kib() {
+    let big = "a".repeat(70_000);
+    let (status, body) = call_with(
+        &app().await,
+        "POST",
+        "/api/v1/auth/login",
+        credentials(&big, "password1"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(body["error"]["code"], "invalid_request");
+}

@@ -1,0 +1,93 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use async_trait::async_trait;
+
+use super::auth::{Account, RefreshTokenStorage, User, UserStorage};
+use super::error::ModelError;
+
+#[derive(Default)]
+pub struct MemoryUserStore {
+    accounts: Mutex<Vec<Account>>,
+}
+
+#[async_trait]
+impl UserStorage for MemoryUserStore {
+    async fn create(&self, email: &str, password_hash: &str) -> Result<User, ModelError> {
+        let mut accounts = self.accounts.lock().unwrap();
+        if accounts.iter().any(|a| a.user.email == email) {
+            return Err(ModelError::EmailTaken);
+        }
+        let user = User {
+            id: accounts.len() as i64 + 1,
+            email: email.into(),
+        };
+        accounts.push(Account {
+            user: user.clone(),
+            password_hash: password_hash.into(),
+        });
+        Ok(user)
+    }
+
+    async fn find_by_email(&self, email: &str) -> Result<Option<Account>, ModelError> {
+        let accounts = self.accounts.lock().unwrap();
+        Ok(accounts.iter().find(|a| a.user.email == email).cloned())
+    }
+}
+
+struct StoredToken {
+    user_id: i64,
+    expires_at: Instant,
+    revoked: bool,
+}
+
+#[derive(Default)]
+pub struct MemoryRefreshStore {
+    tokens: Mutex<HashMap<String, StoredToken>>,
+}
+
+#[async_trait]
+impl RefreshTokenStorage for MemoryRefreshStore {
+    async fn save(&self, user_id: i64, hash: &str, ttl: Duration) -> Result<(), ModelError> {
+        self.tokens.lock().unwrap().insert(
+            hash.into(),
+            StoredToken {
+                user_id,
+                expires_at: Instant::now() + ttl,
+                revoked: false,
+            },
+        );
+        Ok(())
+    }
+
+    async fn consume(&self, hash: &str) -> Result<i64, ModelError> {
+        let mut tokens = self.tokens.lock().unwrap();
+        let Some(token) = tokens.get(hash) else {
+            return Err(ModelError::Unauthorized);
+        };
+        let (user_id, revoked, live) = (
+            token.user_id,
+            token.revoked,
+            token.expires_at > Instant::now(),
+        );
+        if revoked {
+            for other in tokens.values_mut().filter(|t| t.user_id == user_id) {
+                other.revoked = true;
+            }
+            return Err(ModelError::Unauthorized);
+        }
+        if !live {
+            return Err(ModelError::Unauthorized);
+        }
+        tokens.get_mut(hash).unwrap().revoked = true;
+        Ok(user_id)
+    }
+
+    async fn revoke(&self, hash: &str) -> Result<(), ModelError> {
+        if let Some(token) = self.tokens.lock().unwrap().get_mut(hash) {
+            token.revoked = true;
+        }
+        Ok(())
+    }
+}

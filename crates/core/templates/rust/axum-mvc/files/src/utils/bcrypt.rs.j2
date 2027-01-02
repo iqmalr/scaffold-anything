@@ -1,0 +1,64 @@
+pub const DEFAULT_COST: u32 = 12;
+pub const MAX_PASSWORD_BYTES: usize = 72;
+
+#[derive(Clone)]
+pub struct BcryptHasher {
+    cost: u32,
+}
+
+impl BcryptHasher {
+    pub fn new(cost: u32) -> Self {
+        Self { cost }
+    }
+
+    pub async fn hash(&self, password: &str) -> Result<String, String> {
+        let cost = self.cost;
+        let password = password.to_owned();
+        tokio::task::spawn_blocking(move || bcrypt::hash(password, cost))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())
+    }
+
+    pub async fn matches(&self, hash: &str, password: &str) -> bool {
+        if password.len() > MAX_PASSWORD_BYTES {
+            return false;
+        }
+        let hash = hash.to_owned();
+        let password = password.to_owned();
+        tokio::task::spawn_blocking(move || bcrypt::verify(password, &hash).unwrap_or(false))
+            .await
+            .unwrap_or(false)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_hash_matches_only_its_password() {
+        let hasher = BcryptHasher::new(4);
+        let hash = hasher.hash("password1").await.unwrap();
+        assert!(hash.starts_with("$2"));
+        assert!(hasher.matches(&hash, "password1").await);
+        assert!(!hasher.matches(&hash, "password2").await);
+    }
+
+    #[tokio::test]
+    async fn two_hashes_of_one_password_differ() {
+        let hasher = BcryptHasher::new(4);
+        assert_ne!(
+            hasher.hash("password1").await.unwrap(),
+            hasher.hash("password1").await.unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_garbage_hash_or_a_long_password_never_matches() {
+        let hasher = BcryptHasher::new(4);
+        assert!(!hasher.matches("not-a-hash", "password1").await);
+        let hash = hasher.hash("password1").await.unwrap();
+        assert!(!hasher.matches(&hash, &"a".repeat(73)).await);
+    }
+}

@@ -5,6 +5,9 @@ services:
       - "${PORT:-3000}:3000"
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/{{ database_name }}
+{%- if auth == "jwt" %}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+{%- endif %}
     depends_on:
       db:
         condition: service_healthy

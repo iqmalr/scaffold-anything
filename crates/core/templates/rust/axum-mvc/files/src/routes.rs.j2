@@ -1,4 +1,61 @@
+{% if auth == "jwt" %}use std::sync::Arc;
+
 use axum::Router;
+use axum::extract::{DefaultBodyLimit, FromRef};
+use axum::middleware::from_fn_with_state;
+use axum::routing::{get, post};
+
+use crate::controllers::error::ApiError;
+use crate::controllers::{auth_controller, health_controller, item_controller};
+use crate::middleware::require_token;
+use crate::models::auth::AuthService;
+use crate::models::item::Store;
+use crate::utils::jwt::JwtTokens;
+
+const MAX_AUTH_BODY_BYTES: usize = 1 << 16;
+
+#[derive(Clone, FromRef)]
+struct AppState {
+    store: Store,
+    auth: AuthService,
+    tokens: Arc<JwtTokens>,
+}
+
+pub fn router(store: Store, auth: AuthService, tokens: Arc<JwtTokens>) -> Router {
+    let items = Router::new()
+        .route(
+            "/api/v1/items",
+            get(item_controller::list).post(item_controller::create),
+        )
+{%- if example == "crud" %}
+        .route(
+            "/api/v1/items/{id}",
+            get(item_controller::get)
+                .put(item_controller::replace)
+                .delete(item_controller::delete),
+        )
+{%- endif %}
+        .route_layer(from_fn_with_state(tokens.clone(), require_token));
+    let auth_routes = Router::new()
+        .route("/api/v1/auth/register", post(auth_controller::register))
+        .route("/api/v1/auth/login", post(auth_controller::login))
+        .route("/api/v1/auth/refresh", post(auth_controller::refresh))
+        .route("/api/v1/auth/logout", post(auth_controller::logout))
+        .layer(DefaultBodyLimit::max(MAX_AUTH_BODY_BYTES));
+    Router::new()
+        .route("/health", get(health_controller::health))
+        .route("/ready", get(health_controller::ready))
+        .merge(items)
+        .merge(auth_routes)
+        .fallback(|| async { ApiError::not_found() })
+        .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
+        .with_state(AppState {
+            store,
+            auth,
+            tokens,
+        })
+}
+{% else %}use axum::Router;
 use axum::routing::get;
 
 use crate::controllers::error::ApiError;
@@ -25,3 +82,4 @@ pub fn router(store: Store) -> Router {
         .method_not_allowed_fallback(|| async { ApiError::method_not_allowed() })
         .with_state(store)
 }
+{% endif %}

@@ -1189,4 +1189,37 @@ mod tests {
             assert_eq!(files_of_printed_command(&ready.command), ready.files);
         }
     }
+
+    #[test]
+    fn every_language_offers_mvc_with_jwt_and_the_command_gives_the_same_files() {
+        for language in ["rust", "go", "java"] {
+            let mut app = App::new(
+                State::new(&RawConfig {
+                    stack: Some(sany_core::RawStack {
+                        language: Some(language.into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                PathBuf::from("."),
+            );
+            focus_on(&mut app, "architecture");
+            press(&mut app, KeyCode::Right);
+            focus_on(&mut app, "auth");
+            press(&mut app, KeyCode::Right);
+            let ready = app.state.preview.ready.as_ref().unwrap();
+            assert!(app.state.preview.issues.is_empty(), "{language}");
+            assert!(ready.command.contains("--architecture mvc"), "{language}");
+            assert!(ready.command.contains("--auth jwt"), "{language}");
+            assert!(
+                ready
+                    .files
+                    .iter()
+                    .any(|f| f.path.contains("auth_controller")
+                        || f.path.ends_with("AuthController.java")),
+                "{language}"
+            );
+            assert_eq!(files_of_printed_command(&ready.command), ready.files);
+        }
+    }
 }

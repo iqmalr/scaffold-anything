@@ -1,0 +1,32 @@
+package {{ package_name }}.security;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HexFormat;
+
+public class RefreshTokens {
+  public record Generated(String token, String hash) {}
+
+  private static final int TOKEN_BYTES = 32;
+
+  private final SecureRandom random = new SecureRandom();
+
+  public Generated generate() {
+    var raw = new byte[TOKEN_BYTES];
+    random.nextBytes(raw);
+    var token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    return new Generated(token, hash(token));
+  }
+
+  public String hash(String token) {
+    try {
+      var digest = MessageDigest.getInstance("SHA-256");
+      return HexFormat.of().formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+}

@@ -344,6 +344,51 @@ fn auth_jwt_writes_the_auth_files_and_is_recorded_in_sany_yaml() {
 }
 
 #[test]
+fn auth_jwt_with_the_mvc_architecture_writes_the_auth_files() {
+    for (language, controller, migration) in [
+        (
+            "go",
+            "controllers/auth_controller.go",
+            "migrations/0002_create_users.sql",
+        ),
+        (
+            "rust",
+            "src/controllers/auth_controller.rs",
+            "migrations/0002_create_users.sql",
+        ),
+        (
+            "java",
+            "src/main/java/com/example/myapi/controller/AuthController.java",
+            "src/main/resources/db/migration/V2__create_users.sql",
+        ),
+    ] {
+        let dir = scratch(&format!("auth-jwt-mvc-{language}"));
+        let parent = dir.to_str().unwrap();
+        let args = [
+            "create",
+            "my-api",
+            "--language",
+            language,
+            "--architecture",
+            "mvc",
+            "--auth",
+            "jwt",
+            "--dir",
+            parent,
+        ];
+        let (code, _, err) = sany(&args);
+        assert_eq!(code, 0, "{err}");
+        let project = dir.join("my-api");
+        let text = fs::read_to_string(project.join("sany.yaml")).unwrap();
+        assert!(text.contains("\nauth: jwt\n"), "{text}");
+        assert!(text.contains("\narchitecture: mvc\n"), "{text}");
+        assert!(project.join(controller).is_file(), "{language}");
+        assert!(project.join(migration).is_file(), "{language}");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+#[test]
 fn auth_jwt_with_java_writes_the_auth_migrations() {
     let dir = scratch("auth-java");
     let parent = dir.to_str().unwrap();

@@ -1,5 +1,5 @@
 id: go/gin-mvc
-version: 0.1.0
+version: 0.2.0
 schema_version: "1"
 language_min_version: "1.25"
 files:
@@ -16,18 +16,62 @@ files:
   - path: config/config.go
   - path: config/config_test.go
   - path: config/database.go
+  - path: config/jwt.go
+    when: auth == "jwt"
+  - path: config/jwt_test.go
+    when: auth == "jwt"
+  - path: controllers/auth_controller.go
+    when: auth == "jwt"
   - path: controllers/errors.go
   - path: controllers/health_controller.go
   - path: controllers/item_controller.go
   - path: go.mod
   - path: go.sum
   - path: main.go
+  - path: middleware/auth_middleware.go
+    when: auth == "jwt"
   - path: migrations/0001_create_items.sql
+  - path: migrations/0002_create_users.sql
+    when: auth == "jwt"
+  - path: migrations/0003_create_refresh_tokens.sql
+    when: auth == "jwt"
   - path: migrations/embed.go
+  - path: models/auth.go
+    when: auth == "jwt"
+  - path: models/auth_service.go
+    when: auth == "jwt"
+  - path: models/auth_service_test.go
+    when: auth == "jwt"
   - path: models/item.go
   - path: models/item_test.go
+  - path: models/memory_auth_test_support.go
+    when: auth == "jwt"
+  - path: models/refresh_token_store.go
+    when: auth == "jwt"
+  - path: models/user.go
+    when: auth == "jwt"
+  - path: models/user_store.go
+    when: auth == "jwt"
+  - path: models/user_test.go
+    when: auth == "jwt"
+  - path: routes/auth_routes_test.go
+    when: auth == "jwt"
   - path: routes/routes.go
   - path: routes/routes_test.go
   - path: tests/architecture_test.go
+  - path: tests/auth_api_test.go
+    when: auth == "jwt"
   - path: tests/items_api_test.go
   - path: utils/response.go
+  - path: utils/bcrypt.go
+    when: auth == "jwt"
+  - path: utils/bcrypt_test.go
+    when: auth == "jwt"
+  - path: utils/jwt.go
+    when: auth == "jwt"
+  - path: utils/jwt_test.go
+    when: auth == "jwt"
+  - path: utils/refresh_tokens.go
+    when: auth == "jwt"
+  - path: utils/refresh_tokens_test.go
+    when: auth == "jwt"

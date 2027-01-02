@@ -3,13 +3,17 @@ package {{ package_name }}.controller;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+{% if auth == "jwt" %}import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+{% endif %}import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import {{ package_name }}.service.ItemService;
+{% if auth == "jwt" %}import {{ package_name }}.config.WebConfig;
+import {{ package_name }}.security.JwtTokens;
+{% endif %}import {{ package_name }}.service.ItemService;
 import {{ package_name }}.service.impl.ItemServiceImpl;
 import {{ package_name }}.testsupport.InMemoryItemRepository;
-import org.junit.jupiter.api.Test;
+{% if auth == "jwt" %}import java.time.Duration;
+{% endif %}import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -19,7 +23,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(ItemController.class)
-@Import(ItemControllerTest.Wiring.class)
+@Import({% if auth == "jwt" %}{{ "{" }}ItemControllerTest.Wiring.class, WebConfig.class{{ "}" }}{% else %}ItemControllerTest.Wiring.class{% endif %})
 class ItemControllerTest {
   @TestConfiguration
   static class Wiring {
@@ -27,9 +31,19 @@ class ItemControllerTest {
     ItemService itemService() {
       return new ItemServiceImpl(new InMemoryItemRepository());
     }
+{%- if auth == "jwt" %}
+
+    @Bean
+    JwtTokens jwtTokens() {
+      return TOKENS;
+    }
+{%- endif %}
   }
 
-  @Autowired private MockMvc mvc;
+{% if auth == "jwt" %}  private static final JwtTokens TOKENS =
+      new JwtTokens("test-secret-0123456789-abcdefghijklmnop".getBytes(), Duration.ofMinutes(15));
+
+{% endif %}  @Autowired private MockMvc mvc;
 
   @Test
   void createsAnItem() throws Exception {
@@ -60,7 +74,34 @@ class ItemControllerTest {
         .andExpect(jsonPath("$.error.code").value("method_not_allowed"));
   }
 
+{% if auth == "jwt" %}  @Test
+  void rejectsItemRequestsWithoutAValidToken() throws Exception {
+    for (var header : new String[] {null, "", "Bearer", "Bearer ", "Basic abc", "Bearer nope"}) {
+      var request = get("/api/v1/items");
+      if (header != null) {
+        request.header("Authorization", header);
+      }
+      mvc.perform(request)
+          .andExpect(status().isUnauthorized())
+          .andExpect(header().string("WWW-Authenticate", "Bearer"))
+          .andExpect(jsonPath("$.error.code").value("unauthorized"));
+    }
+    mvc.perform(get("/api/v1/items").header("Authorization", "bearer " + TOKENS.issue(1).token()))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void answersUnknownRoutesBeforeCheckingTheToken() throws Exception {
+    mvc.perform(get("/api/v1/items/1/extra")).andExpect(status().isNotFound());
+  }
+
   private static org.springframework.test.web.servlet.RequestBuilder json(String body) {
+    return post("/api/v1/items")
+        .header("Authorization", "Bearer " + TOKENS.issue(1).token())
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body);
+  }
+{% else %}  private static org.springframework.test.web.servlet.RequestBuilder json(String body) {
     return post("/api/v1/items").contentType(MediaType.APPLICATION_JSON).content(body);
   }
-}
+{% endif %}}

@@ -19,9 +19,9 @@ import (
 
 	"{{ project_name }}/config"
 	"{{ project_name }}/migrations"
-	"{{ project_name }}/models"
+{% if auth != "jwt" %}	"{{ project_name }}/models"
 	"{{ project_name }}/routes"
-)
+{% endif %})
 
 func temporaryDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -83,7 +83,11 @@ func call(t *testing.T, app http.Handler, method, uri, body string) (int, map[st
 
 func TestReady{{ "AndCrud" if example == "crud" else "CreateAndList" }}AgainstPostgres(t *testing.T) {
 	pool := temporaryDatabase(t)
+{%- if auth == "jwt" %}
+	app := signedInApp(t, pool)
+{%- else %}
 	app := routes.SetupRouter(models.NewStore(pool))
+{%- endif %}
 
 	if status, _ := call(t, app, "GET", "/ready", ""); status != http.StatusOK {
 		t.Fatalf("ready: got %d", status)

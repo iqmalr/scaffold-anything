@@ -1,0 +1,45 @@
+package {{ package_name }}.config;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import org.springframework.boot.convert.DurationStyle;
+
+record JwtSettings(String secret, Duration accessTtl, Duration refreshTtl) {
+  static final int MIN_SECRET_BYTES = 32;
+  private static final Duration MAX_ACCESS_TTL = Duration.ofHours(24);
+  private static final Duration MAX_REFRESH_TTL = Duration.ofDays(30);
+
+  static JwtSettings parse(String secret, String accessTtl, String refreshTtl) {
+    if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < MIN_SECRET_BYTES) {
+      throw new IllegalStateException(
+          "JWT_SECRET is required and must be at least " + MIN_SECRET_BYTES + " bytes");
+    }
+    var access = duration("JWT_TTL", accessTtl, Duration.ofMinutes(15), MAX_ACCESS_TTL);
+    var refresh = duration("JWT_REFRESH_TTL", refreshTtl, Duration.ofDays(7), MAX_REFRESH_TTL);
+    if (refresh.compareTo(access) <= 0) {
+      throw new IllegalStateException("JWT_REFRESH_TTL must be longer than JWT_TTL");
+    }
+    return new JwtSettings(secret, access, refresh);
+  }
+
+  private static Duration duration(String name, String raw, Duration fallback, Duration limit) {
+    if (raw == null || raw.isBlank()) {
+      return fallback;
+    }
+    Duration value;
+    try {
+      value = DurationStyle.detectAndParse(raw);
+    } catch (IllegalArgumentException e) {
+      throw invalid(name, raw, limit);
+    }
+    if (value.isZero() || value.isNegative() || value.compareTo(limit) > 0) {
+      throw invalid(name, raw, limit);
+    }
+    return value;
+  }
+
+  private static IllegalStateException invalid(String name, String raw, Duration limit) {
+    return new IllegalStateException(
+        name + " must be a duration such as 15m, above zero and at most " + limit + ": " + raw);
+  }
+}

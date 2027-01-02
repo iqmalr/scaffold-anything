@@ -165,4 +165,37 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn every_architecture_offers_what_every_other_offers_for_the_same_language() {
+        let mut by_language: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> = BTreeMap::new();
+        for combo in &registry().combinations {
+            let one = |field: &str| match combo.values.get(field) {
+                Some(Values::One(v)) => v.clone(),
+                other => panic!("{}: {field} is {other:?}", combo.id),
+            };
+            let rest: BTreeMap<&String, &Values> = combo
+                .values
+                .iter()
+                .filter(|(field, _)| field.as_str() != "architecture")
+                .collect();
+            by_language
+                .entry(one("stack.language"))
+                .or_default()
+                .entry(one("architecture"))
+                .or_default()
+                .insert(format!("{rest:?}"));
+        }
+        for (language, architectures) in by_language {
+            let every: BTreeSet<&String> = architectures.values().flatten().collect();
+            for (architecture, offered) in &architectures {
+                let missing: Vec<&&String> =
+                    every.iter().filter(|v| !offered.contains(**v)).collect();
+                assert!(
+                    missing.is_empty(),
+                    "{language}: {architecture} lacks {missing:?}"
+                );
+            }
+        }
+    }
 }

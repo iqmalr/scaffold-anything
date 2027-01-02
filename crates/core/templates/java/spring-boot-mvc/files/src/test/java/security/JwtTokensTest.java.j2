@@ -1,0 +1,102 @@
+package {{ package_name }}.security;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
+import com.nimbusds.jwt.SignedJWT;
+import {{ package_name }}.exception.UnauthorizedException;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Date;
+import org.junit.jupiter.api.Test;
+
+class JwtTokensTest {
+  private static final byte[] SECRET = "s".repeat(64).getBytes(StandardCharsets.UTF_8);
+  private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
+
+  private static JwtTokens tokens(byte[] secret, Instant at) {
+    return new JwtTokens(secret, Duration.ofMinutes(15), Clock.fixed(at, ZoneOffset.UTC));
+  }
+
+  private static String sign(byte[] secret, JWSAlgorithm algorithm, JWTClaimsSet claims)
+      throws Exception {
+    var jwt = new SignedJWT(new JWSHeader(algorithm), claims);
+    jwt.sign(new MACSigner(secret));
+    return jwt.serialize();
+  }
+
+  private static JWTClaimsSet.Builder claims(String subject, Instant expires) {
+    return new JWTClaimsSet.Builder().subject(subject).expirationTime(Date.from(expires));
+  }
+
+  @Test
+  void anIssuedTokenVerifiesToItsUser() {
+    var issued = tokens(SECRET, NOW).issue(42);
+    assertEquals(42, tokens(SECRET, NOW.plusSeconds(10)).verify(issued.token()));
+    assertEquals(900, issued.expiresIn().toSeconds());
+  }
+
+  @Test
+  void anExpiredTokenIsRejected() {
+    var token = tokens(SECRET, NOW).issue(42).token();
+    assertEquals(42, tokens(SECRET, NOW.plusSeconds(899)).verify(token));
+    assertThrows(
+        UnauthorizedException.class, () -> tokens(SECRET, NOW.plusSeconds(900)).verify(token));
+  }
+
+  @Test
+  void aTokenSignedWithAnotherSecretIsRejected() {
+    var other = "another-secret-0123456789-abcdefghijk".getBytes(StandardCharsets.UTF_8);
+    var token = tokens(other, NOW).issue(42).token();
+    assertThrows(UnauthorizedException.class, () -> tokens(SECRET, NOW).verify(token));
+  }
+
+  @Test
+  void aTamperedPayloadIsRejected() throws Exception {
+    var token = tokens(SECRET, NOW).issue(42).token();
+    var forged = sign(SECRET, JWSAlgorithm.HS256, claims("1", NOW.plusSeconds(900)).build());
+    var tampered =
+        forged.split("\\.")[0] + "." + forged.split("\\.")[1] + "." + token.split("\\.")[2];
+    assertThrows(UnauthorizedException.class, () -> tokens(SECRET, NOW).verify(tampered));
+  }
+
+  @Test
+  void theNoneAlgorithmAndOtherAlgorithmsAreRejected() throws Exception {
+    var claims = claims("1", NOW.plusSeconds(900)).build();
+    var none = new PlainJWT(claims).serialize();
+    assertThrows(UnauthorizedException.class, () -> tokens(SECRET, NOW).verify(none));
+    var hs512 = sign(SECRET, JWSAlgorithm.HS512, claims);
+    assertThrows(UnauthorizedException.class, () -> tokens(SECRET, NOW).verify(hs512));
+  }
+
+  @Test
+  void aTokenWithoutExpOrWithABadSubjectIsRejected() throws Exception {
+    var noExp = sign(SECRET, JWSAlgorithm.HS256, new JWTClaimsSet.Builder().subject("1").build());
+    assertThrows(UnauthorizedException.class, () -> tokens(SECRET, NOW).verify(noExp));
+    for (var subject : new String[] {"0", "-3", "abc", ""}) {
+      var token = sign(SECRET, JWSAlgorithm.HS256, claims(subject, NOW.plusSeconds(900)).build());
+      assertThrows(UnauthorizedException.class, () -> tokens(SECRET, NOW).verify(token), subject);
+    }
+    var noSubject =
+        sign(
+            SECRET,
+            JWSAlgorithm.HS256,
+            new JWTClaimsSet.Builder().expirationTime(Date.from(NOW.plusSeconds(900))).build());
+    assertThrows(UnauthorizedException.class, () -> tokens(SECRET, NOW).verify(noSubject));
+  }
+
+  @Test
+  void malformedTokensAreRejected() {
+    for (var token : new String[] {"", "a", "a.b", "a.b.c", "a.b.c.d", "....", "!!.!!.!!"}) {
+      assertThrows(UnauthorizedException.class, () -> tokens(SECRET, NOW).verify(token), token);
+    }
+  }
+}

@@ -75,12 +75,16 @@ fn list_names_both_templates_with_every_field() {
             "rust-axum-postgres-sqlx-clean-crud-jwt",
             "rust-axum-postgres-sqlx-mvc-minimal",
             "rust-axum-postgres-sqlx-mvc-crud",
+            "rust-axum-postgres-sqlx-mvc-minimal-jwt",
+            "rust-axum-postgres-sqlx-mvc-crud-jwt",
             "go-gin-postgres-pgx-clean-minimal",
             "go-gin-postgres-pgx-clean-crud",
             "go-gin-postgres-pgx-clean-minimal-jwt",
             "go-gin-postgres-pgx-clean-crud-jwt",
             "go-gin-postgres-pgx-mvc-minimal",
             "go-gin-postgres-pgx-mvc-crud",
+            "go-gin-postgres-pgx-mvc-minimal-jwt",
+            "go-gin-postgres-pgx-mvc-crud-jwt",
             "java-spring-boot-postgres-jdbc-maven-clean-minimal",
             "java-spring-boot-postgres-jdbc-maven-clean-crud",
             "java-spring-boot-postgres-jdbc-gradle-clean-minimal",
@@ -97,6 +101,14 @@ fn list_names_both_templates_with_every_field() {
             "java-spring-boot-postgres-jpa-maven-mvc-crud",
             "java-spring-boot-postgres-jpa-gradle-mvc-minimal",
             "java-spring-boot-postgres-jpa-gradle-mvc-crud",
+            "java-spring-boot-postgres-jdbc-maven-mvc-minimal-jwt",
+            "java-spring-boot-postgres-jdbc-maven-mvc-crud-jwt",
+            "java-spring-boot-postgres-jdbc-gradle-mvc-minimal-jwt",
+            "java-spring-boot-postgres-jdbc-gradle-mvc-crud-jwt",
+            "java-spring-boot-postgres-jpa-maven-mvc-minimal-jwt",
+            "java-spring-boot-postgres-jpa-maven-mvc-crud-jwt",
+            "java-spring-boot-postgres-jpa-gradle-mvc-minimal-jwt",
+            "java-spring-boot-postgres-jpa-gradle-mvc-crud-jwt",
             "java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt",
             "java-spring-boot-postgres-jdbc-maven-clean-crud-jwt",
             "java-spring-boot-postgres-jdbc-gradle-clean-minimal-jwt",
@@ -114,7 +126,7 @@ fn list_names_both_templates_with_every_field() {
         "auth=",
         "delivery=",
     ] {
-        assert_eq!(stdout.matches(field).count(), 36, "{field}");
+        assert_eq!(stdout.matches(field).count(), 48, "{field}");
     }
 }
 
@@ -185,7 +197,7 @@ fn rejected_inputs_exit_2_with_their_message() {
                 "--framework",
                 "axum",
             ],
-            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, rust-axum-postgres-sqlx-clean-minimal-jwt, rust-axum-postgres-sqlx-clean-crud-jwt, rust-axum-postgres-sqlx-mvc-minimal, rust-axum-postgres-sqlx-mvc-crud, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt, go-gin-postgres-pgx-mvc-minimal, go-gin-postgres-pgx-mvc-crud, java-spring-boot-postgres-jdbc-maven-clean-minimal, java-spring-boot-postgres-jdbc-maven-clean-crud, java-spring-boot-postgres-jdbc-gradle-clean-minimal, java-spring-boot-postgres-jdbc-gradle-clean-crud, java-spring-boot-postgres-jpa-maven-clean-minimal, java-spring-boot-postgres-jpa-maven-clean-crud, java-spring-boot-postgres-jpa-gradle-clean-minimal, java-spring-boot-postgres-jpa-gradle-clean-crud, java-spring-boot-postgres-jdbc-maven-mvc-minimal, java-spring-boot-postgres-jdbc-maven-mvc-crud, java-spring-boot-postgres-jdbc-gradle-mvc-minimal, java-spring-boot-postgres-jdbc-gradle-mvc-crud, java-spring-boot-postgres-jpa-maven-mvc-minimal, java-spring-boot-postgres-jpa-maven-mvc-crud, java-spring-boot-postgres-jpa-gradle-mvc-minimal, java-spring-boot-postgres-jpa-gradle-mvc-crud, java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt, java-spring-boot-postgres-jdbc-maven-clean-crud-jwt, java-spring-boot-postgres-jdbc-gradle-clean-minimal-jwt, java-spring-boot-postgres-jdbc-gradle-clean-crud-jwt, java-spring-boot-postgres-jpa-maven-clean-minimal-jwt, java-spring-boot-postgres-jpa-maven-clean-crud-jwt, java-spring-boot-postgres-jpa-gradle-clean-minimal-jwt, java-spring-boot-postgres-jpa-gradle-clean-crud-jwt)",
+            "these choices do not form a supported combination (allowed: rust-axum-postgres-sqlx-clean-minimal, rust-axum-postgres-sqlx-clean-crud, rust-axum-postgres-sqlx-clean-minimal-jwt, rust-axum-postgres-sqlx-clean-crud-jwt, rust-axum-postgres-sqlx-mvc-minimal, rust-axum-postgres-sqlx-mvc-crud, rust-axum-postgres-sqlx-mvc-minimal-jwt, rust-axum-postgres-sqlx-mvc-crud-jwt, go-gin-postgres-pgx-clean-minimal, go-gin-postgres-pgx-clean-crud, go-gin-postgres-pgx-clean-minimal-jwt, go-gin-postgres-pgx-clean-crud-jwt, go-gin-postgres-pgx-mvc-minimal, go-gin-postgres-pgx-mvc-crud, go-gin-postgres-pgx-mvc-minimal-jwt, go-gin-postgres-pgx-mvc-crud-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal, java-spring-boot-postgres-jdbc-maven-clean-crud, java-spring-boot-postgres-jdbc-gradle-clean-minimal, java-spring-boot-postgres-jdbc-gradle-clean-crud, java-spring-boot-postgres-jpa-maven-clean-minimal, java-spring-boot-postgres-jpa-maven-clean-crud, java-spring-boot-postgres-jpa-gradle-clean-minimal, java-spring-boot-postgres-jpa-gradle-clean-crud, java-spring-boot-postgres-jdbc-maven-mvc-minimal, java-spring-boot-postgres-jdbc-maven-mvc-crud, java-spring-boot-postgres-jdbc-gradle-mvc-minimal, java-spring-boot-postgres-jdbc-gradle-mvc-crud, java-spring-boot-postgres-jpa-maven-mvc-minimal, java-spring-boot-postgres-jpa-maven-mvc-crud, java-spring-boot-postgres-jpa-gradle-mvc-minimal, java-spring-boot-postgres-jpa-gradle-mvc-crud, java-spring-boot-postgres-jdbc-maven-mvc-minimal-jwt, java-spring-boot-postgres-jdbc-maven-mvc-crud-jwt, java-spring-boot-postgres-jdbc-gradle-mvc-minimal-jwt, java-spring-boot-postgres-jdbc-gradle-mvc-crud-jwt, java-spring-boot-postgres-jpa-maven-mvc-minimal-jwt, java-spring-boot-postgres-jpa-maven-mvc-crud-jwt, java-spring-boot-postgres-jpa-gradle-mvc-minimal-jwt, java-spring-boot-postgres-jpa-gradle-mvc-crud-jwt, java-spring-boot-postgres-jdbc-maven-clean-minimal-jwt, java-spring-boot-postgres-jdbc-maven-clean-crud-jwt, java-spring-boot-postgres-jdbc-gradle-clean-minimal-jwt, java-spring-boot-postgres-jdbc-gradle-clean-crud-jwt, java-spring-boot-postgres-jpa-maven-clean-minimal-jwt, java-spring-boot-postgres-jpa-maven-clean-crud-jwt, java-spring-boot-postgres-jpa-gradle-clean-minimal-jwt, java-spring-boot-postgres-jpa-gradle-clean-crud-jwt)",
         ),
         (
             &[
@@ -534,11 +546,32 @@ fn the_mvc_architecture_is_offered_for_every_language() {
 }
 
 #[test]
-fn the_mvc_architecture_has_no_jwt_yet() {
-    let (code, _, stderr) = sany(&["validate", "demo", "--architecture", "mvc", "--auth", "jwt"]);
-    assert_eq!(code, 2);
-    assert!(
-        stderr.contains("do not form a supported combination"),
-        "{stderr}"
-    );
+fn the_mvc_architecture_offers_jwt_for_every_language() {
+    for (language, marker, auth_file) in [
+        ("rust", "Cargo.toml", "src/controllers/auth_controller.rs"),
+        ("go", "go.mod", "controllers/auth_controller.go"),
+        (
+            "java",
+            "pom.xml",
+            "src/main/java/com/example/demo/controller/AuthController.java",
+        ),
+    ] {
+        let (code, stdout, stderr) = sany(&[
+            "create",
+            "demo",
+            "--language",
+            language,
+            "--architecture",
+            "mvc",
+            "--auth",
+            "jwt",
+            "--dry-run",
+        ]);
+        assert_eq!(code, 0, "{language}: {stderr}");
+        assert!(stdout.lines().any(|l| l == marker), "{language}");
+        assert!(
+            stdout.lines().any(|l| l == auth_file),
+            "{language}: {stdout}"
+        );
+    }
 }

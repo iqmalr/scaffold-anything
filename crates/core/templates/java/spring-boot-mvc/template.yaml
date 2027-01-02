@@ -1,5 +1,5 @@
 id: java/spring-boot-mvc
-version: 0.1.0
+version: 0.2.0
 schema_version: "1"
 language_min_version: "21"
 files:
@@ -43,6 +43,10 @@ files:
     when: build_tool == "gradle"
   - path: src/main/resources/application.properties
   - path: src/main/resources/db/migration/V1__create_items.sql
+  - path: src/main/resources/db/migration/V2__create_users.sql
+    when: auth == "jwt"
+  - path: src/main/resources/db/migration/V3__create_refresh_tokens.sql
+    when: auth == "jwt"
   - path: "src/main/java/{{ package_path }}/Application.java"
     source: src/main/java/Application.java
   - path: "src/main/java/{{ package_path }}/config/AppConfig.java"
@@ -102,4 +106,88 @@ files:
     source: src/test/java/ArchitectureTest.java
   - path: "src/test/java/{{ package_path }}/ItemApiIntegrationTest.java"
     source: src/test/java/ItemApiIntegrationTest.java
+  - path: "src/main/java/{{ package_path }}/config/AuthBodyLimitFilter.java"
+    source: src/main/java/config/AuthBodyLimitFilter.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/config/BearerTokenInterceptor.java"
+    source: src/main/java/config/BearerTokenInterceptor.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/config/JwtSettings.java"
+    source: src/main/java/config/JwtSettings.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/config/WebConfig.java"
+    source: src/main/java/config/WebConfig.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/controller/AuthController.java"
+    source: src/main/java/controller/AuthController.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/entity/Account.java"
+    source: src/main/java/entity/Account.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/entity/User.java"
+    source: src/main/java/entity/User.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/exception/EmailTakenException.java"
+    source: src/main/java/exception/EmailTakenException.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/exception/InvalidCredentialsException.java"
+    source: src/main/java/exception/InvalidCredentialsException.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/exception/UnauthorizedException.java"
+    source: src/main/java/exception/UnauthorizedException.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/model/request/Credentials.java"
+    source: src/main/java/model/request/Credentials.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/repository/JdbcRefreshTokenRepository.java"
+    source: src/main/java/repository/JdbcRefreshTokenRepository.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/repository/JdbcUserRepository.java"
+    source: src/main/java/repository/JdbcUserRepository.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/repository/RefreshTokenRepository.java"
+    source: src/main/java/repository/RefreshTokenRepository.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/repository/UserRepository.java"
+    source: src/main/java/repository/UserRepository.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/security/BcryptHasher.java"
+    source: src/main/java/security/BcryptHasher.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/security/JwtTokens.java"
+    source: src/main/java/security/JwtTokens.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/security/RefreshTokens.java"
+    source: src/main/java/security/RefreshTokens.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/service/AuthService.java"
+    source: src/main/java/service/AuthService.java
+    when: auth == "jwt"
+  - path: "src/main/java/{{ package_path }}/service/impl/AuthServiceImpl.java"
+    source: src/main/java/service/impl/AuthServiceImpl.java
+    when: auth == "jwt"
+  - path: "src/test/java/{{ package_path }}/config/JwtSettingsTest.java"
+    source: src/test/java/config/JwtSettingsTest.java
+    when: auth == "jwt"
+  - path: "src/test/java/{{ package_path }}/controller/AuthControllerTest.java"
+    source: src/test/java/controller/AuthControllerTest.java
+    when: auth == "jwt"
+  - path: "src/test/java/{{ package_path }}/model/request/CredentialsTest.java"
+    source: src/test/java/model/request/CredentialsTest.java
+    when: auth == "jwt"
+  - path: "src/test/java/{{ package_path }}/security/BcryptHasherTest.java"
+    source: src/test/java/security/BcryptHasherTest.java
+    when: auth == "jwt"
+  - path: "src/test/java/{{ package_path }}/security/JwtTokensTest.java"
+    source: src/test/java/security/JwtTokensTest.java
+    when: auth == "jwt"
+  - path: "src/test/java/{{ package_path }}/security/RefreshTokensTest.java"
+    source: src/test/java/security/RefreshTokensTest.java
+    when: auth == "jwt"
+  - path: "src/test/java/{{ package_path }}/service/impl/AuthServiceImplTest.java"
+    source: src/test/java/service/impl/AuthServiceImplTest.java
+    when: auth == "jwt"
+  - path: "src/test/java/{{ package_path }}/testsupport/InMemoryAuthStores.java"
+    source: src/test/java/testsupport/InMemoryAuthStores.java
+    when: auth == "jwt"
   - path: README.md
