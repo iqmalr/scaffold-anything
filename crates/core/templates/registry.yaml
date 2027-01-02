@@ -39,6 +39,7 @@ dimensions:
   example:
     minimal: { status: supported, default: true }
     crud: { status: supported }
+    catalog: { status: supported }
   auth:
     none: { status: supported, default: true }
     jwt: { status: supported }
@@ -169,6 +170,66 @@ combinations:
       example: crud
       auth: jwt
       delivery: [docker, compose]
+  - id: rust-axum-postgres-sqlx-clean-catalog
+    template: rust/axum
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      stack.build_tool: cargo
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: rust-axum-postgres-sqlx-clean-catalog-jwt
+    template: rust/axum
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      stack.build_tool: cargo
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: rust-axum-postgres-sqlx-mvc-catalog
+    template: rust/axum-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      stack.build_tool: cargo
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: rust-axum-postgres-sqlx-mvc-catalog-jwt
+    template: rust/axum-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: rust
+      stack.framework: axum
+      stack.database: postgres
+      stack.data_access: sqlx
+      stack.build_tool: cargo
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
   - id: go-gin-postgres-pgx-clean-minimal
     template: go/gin
     values:
@@ -287,6 +348,66 @@ combinations:
       stack.data_access: pgx
       stack.build_tool: go
       example: crud
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-gin-postgres-pgx-clean-catalog
+    template: go/gin
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: go-gin-postgres-pgx-clean-catalog-jwt
+    template: go/gin
+    values:
+      project_type: api
+      architecture: clean
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: catalog
+      auth: jwt
+      delivery: [docker, compose]
+  - id: go-gin-postgres-pgx-mvc-catalog
+    template: go/gin-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: catalog
+      auth: none
+      delivery: [docker, compose]
+  - id: go-gin-postgres-pgx-mvc-catalog-jwt
+    template: go/gin-mvc
+    values:
+      project_type: api
+      architecture: mvc
+      system_style: single-service
+      communication: [rest]
+      stack.language: go
+      stack.framework: gin
+      stack.database: postgres
+      stack.data_access: pgx
+      stack.build_tool: go
+      example: catalog
       auth: jwt
       delivery: [docker, compose]
   - id: java-spring-boot-postgres-jdbc-maven-clean-minimal

@@ -14,6 +14,7 @@ Needed: a project name (ask if missing) and a parent directory (the current dire
    | JPA, Hibernate | `--data-access jpa` (Java). `jdbc` is the other choice. |
    | login, auth, JWT, tokens | `--auth jwt` (Rust, Go and Java, both architectures) |
    | CRUD, full resource | `--example crud` |
+   | products and categories, catalog | `--example catalog` (Rust and Go, both architectures, with or without JWT). It replaces `items` with `categories` and `products`. |
    | Docker | `--delivery docker` |
    | Compose, docker-compose | `--delivery docker,compose` (`compose` needs `docker`) |
    | a version, "Go 1.26", "JDK 25" | `--language-version <v>` |
